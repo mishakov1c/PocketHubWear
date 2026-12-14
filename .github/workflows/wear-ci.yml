@@ -1,0 +1,81 @@
+name: Check Wear debug
+
+on:
+  push:
+    branches:
+      - feature/wear-wallet-display
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-wallet-display'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Test, lint and assemble unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --proto-redir '=https' -fLsS --retry 3 -o gradle.zip \
+            https://services.gradle.org/distributions/gradle-9.6.1-bin.zip
+          echo '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  gradle.zip' | sha256sum -c -
+          unzip -q gradle.zip
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" \
+            :wear:testDebugUnitTest :wear:assembleDebug :wear:lintDebug \
+            -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \
+            --no-daemon --console=plain --max-workers=3
+
+      - name: Verify tests, manifest and absence of signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=wear/build/outputs/apk/debug/wear-debug-unsigned.apk
+          test -s "$apk"
+          "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml >"$RUNNER_TEMP/manifest.txt"
+          if "$tools/apksigner" verify "$apk" >"$RUNNER_TEMP/signature.txt" 2>&1; then
+            echo 'Unexpectedly signed APK'
+            exit 1
+          fi
+          grep -Fq 'Missing META-INF/MANIFEST.MF' "$RUNNER_TEMP/signature.txt"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          report = Path('wear/build/test-results/testDebugUnitTest')
+          suites = [ET.parse(f).getroot() for f in report.glob('TEST-*.xml')]
+          required = {'FavoritesInboxTest', 'TimerTest', 'WalletScreensTest', 'WalletSymbolTest', 'WearActivityTest'}
+          assert required <= {s.get('name').split('.')[-1] for s in suites}
+          assert all(int(s.get(k)) == 0 for s in suites for k in ('skipped', 'errors', 'failures'))
+          count = sum(int(s.get('tests')) for s in suites)
+          assert count >= 52
+          print(f'{count} tests passed, none skipped')
+          manifest = (Path(os.environ['RUNNER_TEMP']) / 'manifest.txt').read_text()
+          assert 'package="dev.mishakov.pockethub.release.dev"' in manifest
+          assert 'android.hardware.type.watch' in manifest and 'com.google.android.wearable.standalone' in manifest
+          assert manifest.count('E: activity ') == 1
+          assert re.search(r':minSdkVersion\(.*?\)=30', manifest)
+          assert re.search(r':targetSdkVersion\(.*?\)=36', manifest)
+          assert re.search(r':debuggable\(.*?\)=true', manifest)
+          assert re.search(r'android.hardware.type.watch[\s\S]*?:required\(.*?\)=true', manifest)
+          assert re.search(r'com.google.android.wearable.standalone[\s\S]*?:value\(.*?\)=true', manifest)
+          assert re.search(r':allowBackup\(.*?\)=false', manifest)
+          assert not re.search(r'E: (provider|receiver|service|permission|uses-permission)', manifest)
+          print('Unsigned watch-only debug; no app permissions, providers, receivers or services')
+          PY
+          sha256sum "$apk"
