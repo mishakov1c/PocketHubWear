@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/wear_ring"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingBottom="3dp">
+
+    <TextView
+        android:id="@+id/title"
+        style="@style/CenteredLabel"
+        android:layout_width="104dp"
+        android:layout_height="22dp"
+        android:text="@string/app_name"
+        android:textColor="@color/accent" />
+
+    <Button
+        android:id="@+id/first"
+        style="@style/MenuButton"
+        android:text="@string/tabata" />
+
+    <Button
+        android:id="@+id/second"
+        style="@style/MenuButton"
+        android:text="@string/pomodoro" />
+</LinearLayout>

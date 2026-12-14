@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="button_width">120dp</dimen>
+    <dimen name="phase_width">102dp</dimen>
+    <dimen name="clock_width">142dp</dimen>
+    <dimen name="clock_height">42dp</dimen>
+</resources>

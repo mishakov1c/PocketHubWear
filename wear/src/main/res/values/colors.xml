@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#9DCDFF</color>
+    <color name="active">#83E7BA</color>
+    <color name="rest">#FFCC82</color>
+    <color name="neutral">#C2CBDA</color>
+    <color name="surface">#1C2A3B</color>
+    <color name="outline">#293951</color>
+</resources>
