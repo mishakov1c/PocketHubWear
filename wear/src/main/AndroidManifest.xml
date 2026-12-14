@@ -4,6 +4,10 @@
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/wear_no_backup"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="false"
+        android:icon="@drawable/launcher_preview"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.PocketHubWear">
@@ -13,7 +17,8 @@
 
         <activity
             android:name=".WearActivity"
-            android:exported="true">
+            android:exported="true"
+            android:taskAffinity="${applicationId}">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

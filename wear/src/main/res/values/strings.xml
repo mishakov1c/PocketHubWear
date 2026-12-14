@@ -4,7 +4,7 @@
     <string name="tabata">Tabata</string>
     <string name="pomodoro">Pomodoro</string>
     <string name="wallet">Wallet</string>
-    <string name="wallet_empty">Phone favorites only. No sync yet.</string>
+    <string name="wallet_empty">Favorites not available yet.</string>
     <string name="tabata_8">8 × 20/10 s</string>
     <string name="tabata_4">4 × 20/10 s</string>
     <string name="pomodoro_25">25/5/15 min</string>
@@ -24,4 +24,7 @@
     <string name="reset">Reset and choose a preset</string>
     <string name="counter">%1$s %2$d/%3$d</string>
     <string name="overview">%1$s\n%2$s</string>
+    <string name="wallet_preparing">Preparing code…</string>
+    <string name="wallet_unavailable">Show this code on your phone.</string>
+    <string name="wallet_dismiss">Card code. Tap to return to the list.</string>
 </resources>

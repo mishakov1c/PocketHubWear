@@ -38,6 +38,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")
 }

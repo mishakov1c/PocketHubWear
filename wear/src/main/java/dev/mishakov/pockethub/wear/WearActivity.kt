@@ -20,19 +20,28 @@ class WearActivity : Activity() {
         val timers = TimerBank()
     }
 
-    private val handler = Handler(Looper.getMainLooper())
+    // A pending view traversal must not delay the phase transition by an extra frame.
+    private val handler = Handler.createAsync(Looper.getMainLooper())
     private val tick = Runnable { render() }
     private var mode: TimerKind? = null
-    private var walletOpen = false
+    internal val wallet = WalletScreens(this)
     private var visible = false
     private val previous = mutableMapOf<TimerKind, Reading>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33) {
+            val callback = if (Build.VERSION.SDK_INT >= 34) {
+                object : android.window.OnBackAnimationCallback {
+                    // A cancelled gesture must never navigate or reveal another card.
+                    override fun onBackInvoked() = navigateBack()
+                }
+            } else {
+                android.window.OnBackInvokedCallback { navigateBack() }
+            }
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
-            ) { navigateBack() }
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback
+            )
         }
         show(TimerKind.entries.find { it.name == savedInstanceState?.getString(SELECTED_MODE) })
     }
@@ -42,16 +51,23 @@ class WearActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
+    // The platform dispatcher does not exist on API 30–32. On newer systems the
+    // callbacks above handle gestures; Lint flags any override, including this fallback.
     @Deprecated("Compatibility with Wear OS below API 33")
-    override fun onBackPressed() = navigateBack()
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    override fun onBackPressed() {
+        if (Build.VERSION.SDK_INT < 33) navigateBack() else super.onBackPressed()
+    }
 
     private fun navigateBack() {
-        if (mode == null && !walletOpen) finish() else show(null)
+        if (wallet.back()) return
+        if (mode == null && !wallet.active) finish() else show(null)
     }
 
     override fun onResume() {
         super.onResume()
         visible = true
+        wallet.onResume()
         previous.clear()
         render()
     }
@@ -59,21 +75,24 @@ class WearActivity : Activity() {
     override fun onPause() {
         visible = false
         handler.removeCallbacks(tick)
+        wallet.onPause()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        wallet.destroy()
+        super.onDestroy()
     }
 
     private fun show(kind: TimerKind?) {
         mode = kind
-        walletOpen = false
         when {
             kind == null -> {
                 setContentView(R.layout.wear_home)
+                wallet.homeShown()
                 requireViewById<Button>(R.id.first).setOnClickListener { show(TimerKind.TABATA) }
                 requireViewById<Button>(R.id.second).setOnClickListener { show(TimerKind.POMODORO) }
-                requireViewById<Button>(R.id.wallet).setOnClickListener {
-                    walletOpen = true
-                    setContentView(R.layout.wallet_empty)
-                }
+                requireViewById<Button>(R.id.wallet).setOnClickListener { wallet.open() }
             }
             timers[kind] == null -> {
                 setContentView(R.layout.wear_start)
@@ -119,6 +138,7 @@ class WearActivity : Activity() {
 
     private fun render() {
         handler.removeCallbacks(tick)
+        val sampledAt = SystemClock.uptimeMillis()
         val now = SystemClock.elapsedRealtime()
         var delay = Long.MAX_VALUE
         var signal = false
@@ -131,7 +151,7 @@ class WearActivity : Activity() {
                 if (!session.paused) sample.nextTickMs?.let { delay = minOf(delay, it) }
                 if (kind == mode) paintTimer(session, sample)
             }
-            if (mode == null && !walletOpen) {
+            if (mode == null && !wallet.active) {
                 val id = if (kind == TimerKind.TABATA) R.id.first else R.id.second
                 val name = getString(kind.label())
                 val suffix = when {
@@ -149,7 +169,7 @@ class WearActivity : Activity() {
             // Foreground only; respect the watch's haptics settings. Never replay a queue.
             window.decorView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         }
-        if (delay != Long.MAX_VALUE) handler.postDelayed(tick, delay)
+        if (delay != Long.MAX_VALUE) handler.postAtTime(tick, sampledAt + delay)
     }
 
     private fun paintTimer(session: Session, sample: Reading) {

@@ -7,12 +7,14 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -20,9 +22,12 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "ru-rRU-sw192dp-w192dp-h192dp-round-watch-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [30, 35, 36], qualifiers = "ru-rRU-sw192dp-w192dp-h192dp-round-watch-xhdpi")
 @LooperMode(LooperMode.Mode.PAUSED)
 class WearActivityTest {
+    @Before fun enableSystemGestures() = enableWatchBack()
+
     private fun advance(seconds: Long) =
         shadowOf(Looper.getMainLooper()).idleFor(seconds, TimeUnit.SECONDS)
 
@@ -77,8 +82,7 @@ class WearActivityTest {
             assertTrue(wallet.performClick())
             assertEquals(expected, requireViewById<TextView>(R.id.title).text.toString())
             assertEquals(getString(R.string.wallet_empty), requireViewById<TextView>(R.id.wallet_status).text.toString())
-            @Suppress("DEPRECATION")
-            onBackPressed()
+            watchBack()
             assertTrue(requireViewById<Button>(R.id.first).performClick())
             assertNull(findViewById<View>(R.id.wallet))
         }
