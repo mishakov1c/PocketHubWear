@@ -1,45 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<dev.mishakov.pockethub.wear.TimerFace xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/timer_face"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/wear_ring"
-    android:gravity="center"
-    android:orientation="vertical">
+    android:background="@android:color/black">
+
+    <TextView
+        android:id="@+id/title"
+        style="@style/TimerLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
 
     <TextView
         android:id="@+id/phase"
-        style="@style/CenteredLabel"
-        android:layout_width="@dimen/phase_width"
-        android:layout_height="22dp" />
+        style="@style/TimerLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textAllCaps="true" />
 
     <TextView
         android:id="@+id/clock"
         style="@style/CenteredLabel"
-        android:layout_width="@dimen/clock_width"
-        android:layout_height="@dimen/clock_height"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:autoSizeMaxTextSize="52sp"
-        android:autoSizeMinTextSize="24sp"
-        android:fontFamily="sans-serif-medium"
-        android:fontFeatureSettings="'tnum'" />
+        android:autoSizeMinTextSize="18sp"
+        android:fontFeatureSettings="'tnum'"
+        android:paddingHorizontal="@dimen/clock_padding" />
 
     <TextView
         android:id="@+id/round"
-        style="@style/CenteredLabel"
-        android:layout_width="@dimen/clock_width"
-        android:layout_height="21dp"
+        style="@style/TimerLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:autoSizeMaxTextSize="15sp"
         android:textColor="@color/neutral" />
 
     <LinearLayout
+        android:id="@+id/actions"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
         android:orientation="horizontal">
 
         <ImageButton
             android:id="@+id/toggle"
             style="@style/TimerButton"
-            android:backgroundTint="@color/accent"
             android:contentDescription="@string/pause"
             android:src="@drawable/pause"
             android:tint="@android:color/black" />
@@ -47,8 +52,8 @@
         <ImageButton
             android:id="@+id/reset"
             style="@style/TimerButton"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="@dimen/action_gap"
             android:contentDescription="@string/reset"
             android:src="@drawable/reset" />
     </LinearLayout>
-</LinearLayout>
+</dev.mishakov.pockethub.wear.TimerFace>

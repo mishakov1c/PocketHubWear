@@ -1,6 +1,7 @@
 package dev.mishakov.pockethub.wear
 
 import android.app.Activity
+import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -22,6 +23,7 @@ class WearActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = Runnable { render() }
     private var mode: TimerKind? = null
+    private var walletOpen = false
     private var visible = false
     private val previous = mutableMapOf<TimerKind, Reading>()
 
@@ -44,7 +46,7 @@ class WearActivity : Activity() {
     override fun onBackPressed() = navigateBack()
 
     private fun navigateBack() {
-        if (mode == null) finish() else show(null)
+        if (mode == null && !walletOpen) finish() else show(null)
     }
 
     override fun onResume() {
@@ -62,11 +64,16 @@ class WearActivity : Activity() {
 
     private fun show(kind: TimerKind?) {
         mode = kind
+        walletOpen = false
         when {
             kind == null -> {
-                setContentView(R.layout.wear_start)
+                setContentView(R.layout.wear_home)
                 requireViewById<Button>(R.id.first).setOnClickListener { show(TimerKind.TABATA) }
                 requireViewById<Button>(R.id.second).setOnClickListener { show(TimerKind.POMODORO) }
+                requireViewById<Button>(R.id.wallet).setOnClickListener {
+                    walletOpen = true
+                    setContentView(R.layout.wallet_empty)
+                }
             }
             timers[kind] == null -> {
                 setContentView(R.layout.wear_start)
@@ -77,6 +84,7 @@ class WearActivity : Activity() {
             }
             else -> {
                 setContentView(R.layout.timer)
+                requireViewById<TextView>(R.id.title).setText(kind.label())
                 requireViewById<ImageButton>(R.id.toggle).setOnClickListener {
                     timers.toggle(kind, SystemClock.elapsedRealtime(), restart = previous[kind]?.finished == true)
                     render()
@@ -123,7 +131,7 @@ class WearActivity : Activity() {
                 if (!session.paused) sample.nextTickMs?.let { delay = minOf(delay, it) }
                 if (kind == mode) paintTimer(session, sample)
             }
-            if (mode == null) {
+            if (mode == null && !walletOpen) {
                 val id = if (kind == TimerKind.TABATA) R.id.first else R.id.second
                 val name = getString(kind.label())
                 val suffix = when {
@@ -152,15 +160,11 @@ class WearActivity : Activity() {
             Phase.LONG_REST -> R.string.long_rest
             Phase.FINISHED -> R.string.finished
         })
-        val color = when {
-            session.paused -> R.color.neutral
-            sample.phase == Phase.WORK -> R.color.active
-            sample.phase == Phase.REST || sample.phase == Phase.LONG_REST -> R.color.rest
-            else -> R.color.accent
-        }
+        val color = getColor(if (session.preset.kind == TimerKind.TABATA) R.color.tabata else R.color.pomodoro)
+        requireViewById<TimerFace>(R.id.timer_face).display(sample, color)
         requireViewById<TextView>(R.id.phase).apply {
             text = if (session.paused) getString(R.string.paused) else phaseName
-            setTextColor(getColor(color))
+            setTextColor(color)
         }
         requireViewById<TextView>(R.id.clock).text = sample.clock()
         val caption = when {
@@ -171,6 +175,7 @@ class WearActivity : Activity() {
         requireViewById<TextView>(R.id.round).text =
             getString(R.string.counter, caption, sample.round, session.preset.rounds)
         requireViewById<ImageButton>(R.id.toggle).apply {
+            if (backgroundTintList?.defaultColor != color) backgroundTintList = ColorStateList.valueOf(color)
             val action = when {
                 sample.finished -> R.string.restart
                 session.paused -> R.string.resume

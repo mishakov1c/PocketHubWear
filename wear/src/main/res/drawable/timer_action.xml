@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/action"
+    android:insetLeft="@dimen/action_inset"
+    android:insetTop="@dimen/action_inset"
+    android:insetRight="@dimen/action_inset"
+    android:insetBottom="@dimen/action_inset" />

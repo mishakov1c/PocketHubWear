@@ -15,17 +15,19 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "sw192dp-w192dp-h192dp-round-watch-xhdpi")
+@Config(sdk = [35], qualifiers = "ru-rRU-sw192dp-w192dp-h192dp-round-watch-xhdpi")
 @LooperMode(LooperMode.Mode.PAUSED)
 class WearActivityTest {
     private fun advance(seconds: Long) =
         shadowOf(Looper.getMainLooper()).idleFor(seconds, TimeUnit.SECONDS)
 
-    private fun WearActivity.checkTimerGeometry() {
-        val root = requireViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+    private fun WearActivity.checkTimerGeometry(): Pair<Int, Int> {
+        val root = requireNotNull(requireViewById<ViewGroup>(android.R.id.content).getChildAt(0))
         val density = resources.displayMetrics.density
         val size = (resources.configuration.screenWidthDp * density).roundToInt()
         val spec = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
@@ -38,6 +40,68 @@ class WearActivityTest {
         assertTrue(requireViewById<TextView>(R.id.phase).bottom <= clock.top)
         assertTrue(clock.bottom <= requireViewById<TextView>(R.id.round).top)
         assertTrue(clock.width >= 120 * density)
+
+        val half = size / 2f
+        val inside = size * (0.435f - 0.043f)
+        for (id in listOf(R.id.title, R.id.phase, R.id.clock, R.id.round)) {
+            val label = requireViewById<TextView>(id)
+            val x = maxOf(abs(label.left + label.paddingLeft - half), abs(label.right - label.paddingRight - half))
+            val y = maxOf(abs(label.top - half), abs(label.bottom - half))
+            assertTrue(hypot(x, y) <= inside)
+            assertEquals(1, label.lineCount)
+            assertEquals(label.text.length, requireNotNull(label.layout).getLineEnd(0))
+        }
+        val row = requireViewById<ViewGroup>(R.id.actions)
+        val inset = resources.getDimensionPixelSize(R.dimen.action_inset)
+        for (button in buttons) {
+            val dx = abs(row.left + button.left + button.width / 2f - half)
+            val dy = abs(row.top + button.top + button.height / 2f - half)
+            // Visible disc entirely inside the track; full 48 dp hit box inside the watch.
+            assertTrue(hypot(dx, dy) + button.width / 2f - inset < inside)
+            assertTrue(hypot(dx + button.width / 2f, dy + button.height / 2f) < half)
+        }
+        return (row.left + buttons.first().left) to (row.top + buttons.first().top)
+    }
+
+    @Test fun russianWalletShowsOnlyEmptyState() = checkWallet("Кошелек")
+
+    @Test
+    @Config(qualifiers = "en-rUS-sw160dp-w160dp-h160dp-round-watch-xhdpi")
+    fun smallEnglishWalletShowsOnlyEmptyState() = checkWallet("Wallet")
+
+    private fun checkWallet(expected: String) {
+        val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+        with(controller.get()) {
+            val wallet = requireViewById<Button>(R.id.wallet)
+            assertEquals(expected, wallet.text.toString())
+            assertTrue(wallet.performClick())
+            assertEquals(expected, requireViewById<TextView>(R.id.title).text.toString())
+            assertEquals(getString(R.string.wallet_empty), requireViewById<TextView>(R.id.wallet_status).text.toString())
+            @Suppress("DEPRECATION")
+            onBackPressed()
+            assertTrue(requireViewById<Button>(R.id.first).performClick())
+            assertNull(findViewById<View>(R.id.wallet))
+        }
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "ru-rRU-sw160dp-w160dp-h160dp-round-watch-xhdpi")
+    fun longRussianCaptionsStayInsideSmallRing() {
+        val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+        with(controller.get()) {
+            requireViewById<Button>(R.id.second).performClick()
+            requireViewById<Button>(R.id.second).performClick()
+            controller.pause()
+            advance(46L * 60L + 1L)
+            controller.resume()
+            assertEquals("Долгий отдых", requireViewById<TextView>(R.id.phase).text.toString())
+            val before = checkTimerGeometry()
+            requireViewById<ImageButton>(R.id.toggle).performClick()
+            assertEquals(before, checkTimerGeometry())
+            requireViewById<ImageButton>(R.id.reset).performClick()
+        }
+        controller.pause().stop().destroy()
     }
 
     @Test fun tabataPauseResumeResetByRealButtons() {
@@ -45,13 +109,17 @@ class WearActivityTest {
         with(controller.get()) {
             assertTrue(requireViewById<Button>(R.id.first).performClick())
             assertTrue(requireViewById<Button>(R.id.second).performClick())
-            checkTimerGeometry()
+            val position = checkTimerGeometry()
+            val toggle = requireViewById<ImageButton>(R.id.toggle)
+            assertEquals("Приостановить", toggle.contentDescription.toString())
             fun time() = requireViewById<TextView>(R.id.clock).text.toString()
             assertEquals("00:10", time())
             advance(10)
             assertEquals("00:20", time())
             assertEquals(getString(R.string.work), requireViewById<TextView>(R.id.phase).text.toString())
             assertTrue(requireViewById<ImageButton>(R.id.toggle).performClick())
+            assertEquals("Продолжить", toggle.contentDescription.toString())
+            assertEquals(position, checkTimerGeometry())
             advance(15)
             assertEquals("00:20", time())
             assertTrue(requireViewById<ImageButton>(R.id.toggle).performClick())
@@ -64,13 +132,19 @@ class WearActivityTest {
     }
 
     @Test
-    @Config(qualifiers = "sw160dp-w160dp-h160dp-round-watch-xhdpi")
+    @Config(qualifiers = "en-rUS-sw160dp-w160dp-h160dp-round-watch-xhdpi")
     fun smallRoundPomodoroRecalculatesAfterScreenPause() {
         val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
         with(controller.get()) {
             assertTrue(requireViewById<Button>(R.id.second).performClick())
             assertTrue(requireViewById<Button>(R.id.second).performClick())
-            checkTimerGeometry()
+            val position = checkTimerGeometry()
+            val toggle = requireViewById<ImageButton>(R.id.toggle)
+            assertEquals("Pause", toggle.contentDescription.toString())
+            assertTrue(toggle.performClick())
+            assertEquals("Resume", toggle.contentDescription.toString())
+            assertEquals(position, checkTimerGeometry())
+            assertTrue(toggle.performClick())
             assertEquals("10:00", requireViewById<TextView>(R.id.clock).text.toString())
             controller.pause()
             advance(601)
