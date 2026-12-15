@@ -50,7 +50,7 @@ build() {
 }
 
 build "$lab/first.apk"
-sed -i 's/versionCode = 3/versionCode = 4/;s/versionName = "0.1.0-beta.3"/versionName = "0.1.0-beta.4"/' wear/build.gradle.kts
+sed -i 's/versionCode = 4/versionCode = 5/;s/versionName = "0.1.0-beta.4"/versionName = "0.1.0-beta.5"/' wear/build.gradle.kts
 build "$lab/next.apk"
 
 a() { adb -s "$serial" "$@"; }
@@ -82,12 +82,12 @@ verify() {
   a logcat -d -s AndroidRuntime:E
   return 1
 }
-verify seed 3
-verify verify 3
+verify seed 4
+verify verify 4
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=4([^0-9]|$)'
-verify verify 4
-verify clear 4
-verify verify-empty 4
+a shell dumpsys package "$app" | grep -E 'versionCode=5([^0-9]|$)'
+verify verify 5
+verify clear 5
+verify verify-empty 5
 echo 'API 36 Wear: encrypted fixture survived process death and signed in-place update; clear persisted.'
