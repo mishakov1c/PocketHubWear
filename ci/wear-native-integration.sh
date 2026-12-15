@@ -112,8 +112,9 @@ tap() {
 import re,sys,xml.etree.ElementTree as E
 args=set(v.lower() for v in sys.argv[1:])
 for node in E.parse("phw-window.xml").iter("node"):
-    text=(node.get("text") or "").strip().lower()
-    if text not in args:
+    text=(node.get("text") or node.get("content-desc") or "").strip().lower()
+    resource=(node.get("resource-id") or "").strip().lower()
+    if text not in args and resource not in args:
         continue
     l,t,r,b=map(int,re.findall(r"\d+",node.get("bounds","")))
     if l < r and t < b:
@@ -149,7 +150,7 @@ sleep 2
 a shell input swipe 227 360 227 103 450
 sleep 2
 print_page
-wait_tap "Allow" "Confirm" "Yes" "OK"
+wait_tap "Allow" "Confirm" "Yes" "OK" "com.google.android.apps.wearable.settings:id/wear_alertdialog_positive_button"
 sleep 2
 a shell input keyevent KEYCODE_BACK
 wait_tap "Update"
@@ -158,7 +159,7 @@ print_page
 a shell input swipe 227 360 227 103 450
 sleep 2
 print_page
-wait_tap "Update" "Install"
+wait_tap "Update" "Install" "android:id/button1"
 changed=''
 for i in $(seq 1 20); do
   changed="$(a shell dumpsys package "$app" | grep -E 'versionCode=4([^0-9]|$)' || true)"
