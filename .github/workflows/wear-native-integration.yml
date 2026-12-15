@@ -1,0 +1,18 @@
+name: Wear native updater integration
+on:
+  push:
+    branches: [test/wear-beta3-native-integration]
+permissions:
+  contents: read
+jobs:
+  native-upgrade:
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/test/wear-beta3-native-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check exact app entry and native consent in a disposable Wear app
+        run: bash ci/wear-native-integration.sh
