@@ -57,7 +57,7 @@ jobs:
               registerReceiver(new BroadcastReceiver() {
                 @Override public void onReceive(Context c,Intent i) {
                   int status=i.getIntExtra(PackageInstaller.EXTRA_STATUS,99);
-                  Log.i("InstallerProbe","STATUS="+status+" "+i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                  Log.i("InstallerProbe","ID="+i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID,-1)+" EXPECTED="+id+" STATUS="+status+" "+i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
                   if(status==-1) {
                     try {startActivity(i.getParcelableExtra(Intent.EXTRA_INTENT,Intent.class));}
                     catch(Exception e){Log.i("InstallerProbe","No confirmation activity",e);}
@@ -75,6 +75,8 @@ jobs:
               try {
                 int code=(int)getPackageManager().getPackageInfo(getPackageName(),0).getLongVersionCode();
                 Log.i("InstallerProbe","VERSION="+code+" ALLOWED="+getPackageManager().canRequestPackageInstalls());
+                if(code==1)getPreferences(0).edit().putInt("sentinel",532).commit();
+                Log.i("InstallerProbe","SENTINEL="+getPreferences(0).getInt("sentinel",-1));
                 Button b=new Button(this);b.setText(code==2?"Updated":"Update fixture");setContentView(b);
                 b.setOnClickListener(v->{try {
                   if(getPackageManager().canRequestPackageInstalls())launch();
@@ -122,7 +124,7 @@ jobs:
             read -r x y < <(python - "$1" <<'PY'
           import re,sys,xml.etree.ElementTree as E
           for n in E.parse("window.xml").iter("node"):
-              if (n.get("text") or "").strip().lower()==sys.argv[1].lower():
+              if (n.get("text") or n.get("content-desc") or "").strip().lower()==sys.argv[1].lower():
                   a,b,c,d=map(int,re.findall(r"\d+",n.get("bounds"))); print((a+c)//2,(b+d)//2);break
           PY
             ) || return 1
@@ -143,9 +145,13 @@ jobs:
           if tap 'Install unknown apps' || tap 'Allow from this source'; then
             sleep 3; page
             if tap 'Installer test fixture'; then sleep 2; tap 'Allow from this source' || true; fi
+            A shell input swipe 227 360 227 103 450
+            sleep 2; page
+            if tap 'Allow' || tap 'Confirm' || tap 'Yes' || tap 'OK'; then sleep 2; fi
             start; sleep 2; tap 'Update fixture'; sleep 4
           fi
           if tap 'Update' || tap 'Install'; then sleep 5; fi
+          start; sleep 2
           A shell dumpsys package test.wear.installer | grep versionCode
           A logcat -d -s InstallerProbe:I
           page || true
