@@ -121,7 +121,7 @@ panel_off() {
 
 logs() { a logcat -d -s PHWTimerLab:I; }
 wake() { a shell dumpsys deviceidle unforce; a shell dumpsys battery reset; a shell input keyevent KEYCODE_WAKEUP; }
-trap 'wake || true; a shell cmd power suppress-ambient-display phw-ci false || true; kill "$emulator_pid" 2>/dev/null || true; tail -20 "$bootlog"' EXIT
+trap 'status=$?; if (( status )); then logs || true; fi; wake || true; a shell cmd power suppress-ambient-display phw-ci false || true; kill "$emulator_pid" 2>/dev/null || true; tail -20 "$bootlog"' EXIT
 
 a logcat -c
 launch_tap second # Home -> Pomodoro
@@ -129,8 +129,17 @@ tapid second     # 10/2 preset, duration shortened only in fixture
 a shell input keyevent KEYCODE_HOME
 panel_off
 a shell dumpsys battery unplug
-a shell dumpsys deviceidle force-idle deep
-a shell dumpsys deviceidle get deep | grep -w IDLE
+# Enter real deep IDLE, not IDLE_MAINTENANCE. A device may start a maintenance
+# window just after force-idle, so use repeated independent strict samples.
+idle=''
+for i in $(seq 1 12); do
+  sample="$(a shell 'dumpsys deviceidle force-idle deep && dumpsys deviceidle get deep' | tr -d '\r')"
+  printf 'Deep-idle probe %s: %s\n' "$i" "$sample"
+  idle="$(tail -n1 <<<"$sample")"
+  [[ "$idle" == IDLE ]] && break
+  sleep 0.2
+done
+[[ "$idle" == IDLE ]]
 for i in $(seq 1 58); do
   if logs | grep -Eq 'CUE=.*POMODORO=CHANGE'; then break; fi
   sleep 1
@@ -164,6 +173,9 @@ a logcat -c
 launch_tap first
 tapid second
 a shell input keyevent KEYCODE_HOME
+# The real factory prep phase is ten seconds; the normal display timeout is
+# longer. Simulate physically putting the display to sleep immediately.
+a shell input keyevent KEYCODE_SLEEP
 panel_off
 sleep 12
 logs
@@ -183,6 +195,9 @@ for cue,hz in zip(("THREE","TWO","ONE","ZERO"),(660,784,880,1100)):
         if any(f"HAPTIC_SUBMITTED hz={hz}" in v for v in between) and any(f"AUDIO_PLAY state=3 hz={hz}" in v for v in between):
             marks.append(int(m[1])); break
     else: raise SystemExit("Missing OFF Tabata cue/corresponding audio and haptic requests: "+cue)
+wake=[int(m[1]) for l in events if (m:=re.search(r"WAKE_RECEIVER interactive=false display=1 idle=(?:true|false) elapsed=(\d+)",l))]
+if not any(0 <= marks[0]-t <= 3000 for t in wake):
+    raise SystemExit("No exact-alarm receiver immediately before the OFF Tabata 3–2–1–0")
 intervals=[b-a for a,b in zip(marks,marks[1:])]
 assert all(700 <= ms <= 1400 for ms in intervals), intervals
 print("Tabata cue intervals (ms):",intervals)
