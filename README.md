@@ -89,3 +89,7 @@ PocketHub на телефоне. Ключей и настроек публика
 сборок. Разные репозитории этому не мешают. Перед распространением отдельно
 проверить [правила упаковки](https://developer.android.com/training/wearables/packaging)
 и актуальность признака standalone.
+
+## Лицензия
+
+Исходный код PocketHubWear распространяется по [GNU GPL версии 3 (GPL-3.0-only)](LICENSE).
