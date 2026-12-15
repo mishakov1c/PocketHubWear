@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.media.AudioAttributes
 import android.os.Build
@@ -13,6 +14,7 @@ import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.widget.ImageButton
 import org.junit.After
 import org.junit.Assert.*
@@ -27,6 +29,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowAudioTrack
+import org.robolectric.shadows.ShadowPowerManager
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
@@ -50,6 +53,9 @@ class TimerServiceTest {
 
     @Before fun prepare() {
         enableWatchBack()
+        ShadowPowerManager.clearWakeLocks()
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 31)
+        TimerCheckpointStore(app).clear()
         if (Build.VERSION.SDK_INT >= 33) shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         // Android grants the app's own manifest signature permission; Robolectric API 30 does not.
         shadowOf(app).grantPermissions(app.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
@@ -57,14 +63,19 @@ class TimerServiceTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         ShadowAudioTrack.addAudioDataListener(tap)
         TimerKind.entries.forEach { bank.reset(it) }
+        TimerService.sync(app, TimerKind.TABATA)
     }
 
     @After fun cleanup() {
         TimerKind.entries.forEach { bank.reset(it) }
+        TimerService.sync(app, TimerKind.TABATA)
         ShadowAudioTrack.removeAudioDataListener(tap)
     }
 
     private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun deliver(operation: PendingIntent) {
+        TimerWakeReceiver().onReceive(app, shadowOf(operation).savedIntent)
+    }
     private fun WearActivity.click(id: Int) = assertTrue(requireViewById<android.view.View>(id).performClick())
 
     private fun startedService() = Robolectric.buildService(TimerService::class.java).create().also {
@@ -89,7 +100,8 @@ class TimerServiceTest {
         assertTrue(motor.isVibrating)
         assertEquals(listOf(180L, 90L, 90L, 100L, 330L), audio.map { it.second })
         assertTrue(audio.all { it.first == AudioAttributes.USAGE_ALARM })
-        assertTrue(shadowOf(alarms).scheduledAlarms.isEmpty())
+        assertEquals(1, shadowOf(alarms).scheduledAlarms.size)
+        assertNotNull(shadowOf(alarms).scheduledAlarms.single().alarmClockInfo)
         advance(110_000)
         assertEquals(33, audio.size)
         assertEquals(Chime.FINISH.pattern.duration, audio.last().second)
@@ -119,12 +131,11 @@ class TimerServiceTest {
         ShadowSystemClock.simulateDeepSleep(Duration.ofSeconds(599))
         // Robolectric records rather than launches a service. Dispatch the actual pending intent.
         val op = checkNotNull(first.operation)
-        assertTrue(shadowOf(op).isForegroundService)
-        shadowOf(alarms).fireAlarm(first)
-        val wake = checkNotNull(shadowOf(app).nextStartedService)
-        assertEquals(TimerService::class.java.name, wake.component?.className)
+        assertTrue(shadowOf(op).isBroadcast)
+        val wake = shadowOf(op).savedIntent
+        assertEquals(TimerWakeReceiver::class.java.name, wake.component?.className)
         val firstWake = System.currentTimeMillis()
-        service.get().onStartCommand(wake, 0, 2)
+        deliver(op)
         assertTrue(motor.isVibrating)
         if (Build.VERSION.SDK_INT >= 33) {
             val attrs = motor.vibrationAttributesFromLastVibration as VibrationAttributes
@@ -135,15 +146,73 @@ class TimerServiceTest {
         assertEquals(Chime.CHANGE.pattern.duration, audio.last().second)
         assertTrue(shadowOf(alarms).scheduledAlarms.single().triggerAtMs - 120_000L in firstWake..System.currentTimeMillis())
         assertEquals(120_000L, bank[TimerKind.POMODORO]!!.read(SystemClock.elapsedRealtime()).remainingMs)
-        service.get().onStartCommand(wake, 0, 3)
+        TimerWakeReceiver().onReceive(app, wake)
         assertEquals(2, audio.size)
         assertEquals(1, shadowOf(alarms).scheduledAlarms.size)
         val secondWake = System.currentTimeMillis()
         advance(120_000)
+        assertEquals(2, audio.size) // No Pomodoro deadline driven by an uptime Handler.
+        deliver(checkNotNull(shadowOf(alarms).scheduledAlarms.single().operation))
         assertEquals(3, audio.size)
         assertTrue(shadowOf(alarms).scheduledAlarms.single().triggerAtMs - 600_000L in secondWake..System.currentTimeMillis())
         assertEquals(600_000L, bank[TimerKind.POMODORO]!!.read(SystemClock.elapsedRealtime()).remainingMs)
+        bank.reset(TimerKind.POMODORO)
+        TimerService.sync(app, TimerKind.POMODORO)
         service.destroy()
+        assertTrue(shadowOf(alarms).scheduledAlarms.isEmpty())
+    }
+
+    @Test fun tabataAcceptsTheWakeOnlyOnceAndCountdownUsesABoundedLease() {
+        val ui = Robolectric.buildActivity(WearActivity::class.java).setup()
+        ui.get().click(R.id.first)
+        ui.get().click(R.id.second)
+        val service = startedService()
+        val first = shadowOf(alarms).scheduledAlarms.single()
+        val pending = checkNotNull(first.operation)
+        val scheduled = checkNotNull(TimerWake.read(shadowOf(pending).savedIntent))
+        assertEquals(TimerKind.TABATA, scheduled.kind)
+        assertEquals(5_500L, scheduled.atMs - SystemClock.elapsedRealtime())
+        advance(1_000)
+        assertFalse(ShadowPowerManager.getLatestWakeLock()?.isHeld ?: false)
+        ui.pause().stop().destroy()
+        ShadowSystemClock.simulateDeepSleep(Duration.ofMillis(scheduled.atMs - SystemClock.elapsedRealtime()))
+        deliver(pending)
+        deliver(pending)
+        val lease = checkNotNull(ShadowPowerManager.getLatestWakeLock())
+        assertTrue(lease.isHeld)
+        advance(4_500)
+        assertEquals(listOf(180L, 90L, 90L, 100L, 330L), audio.map { it.second })
+        advance(2_000)
+        assertFalse(lease.isHeld)
+        bank.reset(TimerKind.TABATA)
+        TimerService.sync(app, TimerKind.TABATA)
+        service.destroy()
+        assertTrue(shadowOf(alarms).scheduledAlarms.isEmpty())
+        assertNull(TimerCheckpointStore(app).load(SystemClock.elapsedRealtime()))
+    }
+
+    @Test fun scheduledReceiverRestoresMonotonicPhaseAfterProcessStateLoss() {
+        val ui = Robolectric.buildActivity(WearActivity::class.java).setup()
+        ui.get().click(R.id.second)
+        ui.get().click(R.id.second)
+        val service = startedService()
+        val original = checkNotNull(shadowOf(alarms).scheduledAlarms.single().operation)
+        val due = checkNotNull(TimerWake.read(shadowOf(original).savedIntent)).atMs
+        assertNotNull(TimerCheckpointStore(app).load(SystemClock.elapsedRealtime()))
+        ui.pause().stop().destroy()
+        service.destroy()
+        bank.reset(TimerKind.POMODORO)
+        assertEquals(1, shadowOf(alarms).scheduledAlarms.size)
+        ShadowSystemClock.simulateDeepSleep(Duration.ofMillis(due - SystemClock.elapsedRealtime()))
+        deliver(original)
+        val recovered = startedService()
+        assertEquals(Phase.REST, bank[TimerKind.POMODORO]?.read(SystemClock.elapsedRealtime())?.phase)
+        assertEquals(listOf(180L, Chime.CHANGE.pattern.duration), audio.map { it.second })
+        deliver(original)
+        assertEquals(2, audio.size)
+        bank.reset(TimerKind.POMODORO)
+        TimerService.sync(app, TimerKind.POMODORO)
+        recovered.destroy()
         assertTrue(shadowOf(alarms).scheduledAlarms.isEmpty())
     }
 

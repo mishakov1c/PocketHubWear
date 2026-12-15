@@ -1,0 +1,37 @@
+from pathlib import Path
+import os, shutil, subprocess, sys
+out=Path(sys.argv[1]).resolve()
+root=Path(os.environ["RUNNER_TEMP"]).resolve()
+if root not in out.parents or out.exists():
+    raise SystemExit("fixture must be a new directory in runner temp")
+tracked=subprocess.check_output(["git","ls-files","-z"]).decode().split("\0")
+for name in filter(None, tracked):
+    if not Path(name).is_file(): continue
+    dest=out/name
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(name,dest)
+def patch(path, old, new):
+    q=out/path
+    s=q.read_text()
+    assert s.count(old)==1,(path,old)
+    q.write_text(s.replace(old,new))
+patch("wear/build.gradle.kts",'applicationId = "dev.mishakov.pockethub.release"','applicationId = "dev.mishakov.pockethub.timerlab"')
+src="wear/src/main/java/dev/mishakov/pockethub/wear/"
+patch(src+"Timer.kt","POMODORO_10(TimerKind.POMODORO, 4, 10 * 60, 2 * 60, 5 * 60)","POMODORO_10(TimerKind.POMODORO, 4, 60, 60, 60)")
+patch(src+"TimerAlerts.kt","        if (cues.isEmpty()) return","""        if (cues.isEmpty()) return
+        val power = app.getSystemService(PowerManager::class.java)
+        val display = app.getSystemService(android.hardware.display.DisplayManager::class.java)
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY).state
+        android.util.Log.i("PHWTimerLab", "CUE=$cues interactive=${power.isInteractive} display=$display idle=${power.isDeviceIdleMode} elapsed=${android.os.SystemClock.elapsedRealtime()}")""")
+patch(src+"TimerAlerts.kt","            motor.vibrate(effect, alarmAudio)\n        }",
+    """            motor.vibrate(effect, alarmAudio)
+        }
+        android.util.Log.i("PHWTimerLab", "HAPTIC_SUBMITTED hz=${pattern.hz}")""")
+patch(src+"TimerAlerts.kt","            track.play()","""            track.play()
+            android.util.Log.i("PHWTimerLab", "AUDIO_PLAY state=${track.playState} hz=${pattern.hz}")""")
+
+patch(src+"TimerWake.kt", "        TimerWake.read(intent)?.let { TimerService.receiveWake(context.applicationContext, it) }", """        val power = context.getSystemService(android.os.PowerManager::class.java)
+        val display = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY).state
+        android.util.Log.i("PHWTimerLab", "WAKE_RECEIVER interactive=${power.isInteractive} display=$display idle=${power.isDeviceIdleMode} elapsed=${android.os.SystemClock.elapsedRealtime()}")
+        TimerWake.read(intent)?.let { TimerService.receiveWake(context.applicationContext, it) }""")

@@ -43,10 +43,12 @@ class TimerPresenceTest {
         shadowOf(app).grantPermissions(app.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         TimerKind.entries.forEach { timers.reset(it) }
+        TimerService.sync(app, TimerKind.TABATA)
     }
 
     @After fun cleanup() {
         TimerKind.entries.forEach { timers.reset(it) }
+        TimerService.sync(app, TimerKind.TABATA)
         manager.cancelAll()
     }
 
@@ -140,16 +142,18 @@ class TimerPresenceTest {
         activity.watchBack()
         activity.press(R.id.first)
         activity.press(R.id.second)
-        service.get().onStartCommand(nextCommand(), 0, 2)
+        assertNull(shadowOf(app).nextStartedService) // A live service advances atomically with the UI action.
         assertEquals(1, manager.activeNotifications.size)
         assertEquals(TimerKind.TABATA, TimerNotice.target(shadowOf(current().touchIntent).savedIntent))
         advance(10_000)
         assertEquals(TimerKind.TABATA, TimerNotice.target(shadowOf(current().touchIntent).savedIntent))
         assertTrue(current().status!!.getText(app, SystemClock.elapsedRealtime()).contains(app.getString(R.string.work)))
         activity.press(R.id.reset)
-        service.get().onStartCommand(nextCommand(), 0, 3)
+        assertNull(shadowOf(app).nextStartedService)
         assertEquals(1, manager.activeNotifications.size)
         assertEquals(TimerKind.POMODORO, TimerNotice.target(shadowOf(current().touchIntent).savedIntent))
+        timers.reset(TimerKind.POMODORO)
+        TimerService.sync(app, TimerKind.POMODORO)
         service.destroy()
         ui.pause().stop().destroy()
     }

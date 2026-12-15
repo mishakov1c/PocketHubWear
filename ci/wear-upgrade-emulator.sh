@@ -49,8 +49,14 @@ build() {
   "$tools/aapt2" dump badging "$apk" | grep -F "package: name='$app'"
 }
 
-build "$lab/first.apk"
-sed -i 's/versionCode = 4/versionCode = 5/;s/versionName = "0.1.0-beta.4"/versionName = "0.1.0-beta.5"/' wear/build.gradle.kts
+# Construct the old fixture from the previously published source, not from this candidate.
+# Both test APKs share a disposable signer, ID and directed synthetic card payload.
+old="$RUNNER_TEMP/pockethubwear-previous-source"
+git clone --depth 1 --branch v0.1.0-beta.4 \
+  https://github.com/mishakov1c/PocketHubWear.git "$old"
+test "$(git -C "$old" rev-parse HEAD)" = 6adf57b81792c825bbe7bb036265ac4a68f3489b
+(cd "$old"; python3 ci/wear-upgrade-fixtures.py "$lab/previous")
+(cd "$lab/previous"; build "$lab/first.apk")
 build "$lab/next.apk"
 
 a() { adb -s "$serial" "$@"; }

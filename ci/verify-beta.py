@@ -12,7 +12,7 @@ REQUIRED = {
     "FavoritesInboxTest", "TimerTest", "WalletScreensTest",
     "WalletSymbolTest", "WearActivityTest", "WalletReceiverTest",
     "CuePlanTest", "TimerServiceTest", "TimerPresenceTest",
-    "WalletReplicaTest", "WearUpdateTest", "AboutWatchTest",
+    "WalletReplicaTest", "WearUpdateTest", "AboutWatchTest", "TimerWakeTest", "CustomTimerTest", "CustomTimerUiTest",
 }
 
 
@@ -36,7 +36,7 @@ def verify_tests(variant):
 def verify_apk(variant):
     debug = variant == "debug"
     app = "dev.mishakov.pockethub.release" + (".dev" if debug else "")
-    version = "0.1.0-beta.4" + ("-dev" if debug else "")
+    version = "0.1.0-beta.5" + ("-dev" if debug else "")
     apk = ROOT / "outputs/apk" / variant / f"wear-{variant}-unsigned.apk"
     subprocess.run([TOOLS / "zipalign", "-c", "-P", "16", "4", apk], check=True)
     signature = subprocess.run([TOOLS / "apksigner", "verify", apk], capture_output=True, text=True)
@@ -47,7 +47,7 @@ def verify_apk(variant):
     )
     require(f'package="{app}"' in manifest, f"{variant}: package")
     for key, value in {
-        "versionCode": "4", "versionName": f'"{version}"', "minSdkVersion": "30",
+        "versionCode": "5", "versionName": f'"{version}"', "minSdkVersion": "30",
         "targetSdkVersion": "36", "allowBackup": "false", "fullBackupContent": "false",
         "usesCleartextTraffic": "false",
     }.items():
@@ -57,7 +57,7 @@ def verify_apk(variant):
             f"{variant}: not watch-only")
     require(re.search(r'com\.google\.android\.wearable\.standalone[\s\S]*?:value\(.*?\)=true', manifest),
             f"{variant}: standalone flag")
-    require(not re.search(r"E: (provider|receiver|activity-alias|uses-permission-sdk)", manifest),
+    require(not re.search(r"E: (provider|activity-alias|uses-permission-sdk)", manifest),
             f"{variant}: unexpected component or permission")
     # AndroidX Core adds exactly one application-local, signature-only receiver permission.
     local = app + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -78,6 +78,11 @@ def verify_apk(variant):
     require(any('="com.google.android.wearable"' in s for s in shared) and
             all(re.search(r":required\(.*?\)=false\b", s) for s in shared),
             f"{variant}: missing or required ambient library")
+    receivers = [s for s in sections if s.startswith("receiver ")]
+    require(len(receivers) == 1 and '="dev.mishakov.pockethub.wear.TimerWakeReceiver"' in receivers[0]
+            and re.search(r":exported\(.*?\)=false\b", receivers[0])
+            and "E: intent-filter" not in receivers[0],
+            f"{variant}: unexpected alarm receiver or exposure")
     services = [s for s in sections if s.startswith("service ")]
     require(len(services) == 1 and '="dev.mishakov.pockethub.wear.TimerService"' in services[0]
             and re.search(r":exported\(.*?\)=false\b", services[0])

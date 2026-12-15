@@ -1,13 +1,10 @@
 package dev.mishakov.pockethub.wear
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -16,18 +13,28 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 
 /**
- * User-started, watch-local timer. Only the service advances the cue cursor. Home, wrist-down,
- * a dismissed task and activity recreation do not own or cancel the running session.
+ * User-started, watch-local timer. The main-thread service drains one elapsed-time cue cursor.
+ * A system alarm, not the timer screen, wakes it before the next critical phase.
  */
 class TimerService : Service() {
     internal companion object {
         val timers = TimerBank()
-        private const val WAKE = "dev.mishakov.pockethub.wear.PHASE"
+        private var live: TimerService? = null
+        private var handoff: PowerManager.WakeLock? = null
 
         fun sync(context: Context, kind: TimerKind) {
             val now = SystemClock.elapsedRealtime()
-            val intent = Intent(context, TimerService::class.java)
             TimerNotice(context).paused(kind, timers[kind], now)
+            live?.let { service ->
+                // User actions and alarm deliveries share the main thread.
+                service.advance()
+                return
+            }
+            val intent = Intent(context, TimerService::class.java)
+            // Discard a previous process's wake on an explicit new user command.
+            val store = TimerCheckpointStore(context)
+            store.load(now)?.let { TimerWake(context).cancel(it.alarm) }
+            store.clear()
             if (!timers.isRunning(now)) {
                 context.stopService(intent)
                 return
@@ -35,9 +42,46 @@ class TimerService : Service() {
             try {
                 context.startForegroundService(intent)
             } catch (_: IllegalStateException) {
-                // Do not pretend an interval is supervised if the OS disallows foreground start.
                 pauseOnFailure(context)
             }
+        }
+
+        fun receiveWake(context: Context, plan: WakePlan) {
+            live?.let { service ->
+                if (service.alarm != plan) return
+                service.wake.cancel(plan)
+                service.alarm = null
+                service.advance()
+                return
+            }
+            val now = SystemClock.elapsedRealtime()
+            val store = TimerCheckpointStore(context)
+            val saved = store.load(now)?.takeIf { it.alarm == plan } ?: return
+            // Checkpoint recovery is possible only from our non-exported scheduled receiver.
+            TimerWake(context).cancel(plan)
+            timers.restore(saved.sessions, saved.sampledAt)
+            if (!timers.isRunning(now)) {
+                val pulse = timers.drain(now)
+                store.clear()
+                TimerAlerts(context).play(pulse.cues)
+                return
+            }
+            releaseHandoff()
+            handoff = context.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketHubWear:timer-handoff")
+                .apply { acquire(5_000L) }
+            try {
+                context.startForegroundService(Intent(context, TimerService::class.java))
+            } catch (_: IllegalStateException) {
+                releaseHandoff()
+                store.clear()
+                pauseOnFailure(context)
+            }
+        }
+
+        private fun releaseHandoff() {
+            handoff?.let { if (it.isHeld) it.release() }
+            handoff = null
         }
 
         private fun pauseOnFailure(context: Context) {
@@ -57,26 +101,24 @@ class TimerService : Service() {
     private val step = Runnable { advance() }
     private val alerts by lazy { TimerAlerts(applicationContext) }
     private val notices by lazy { TimerNotice(applicationContext) }
-    private val alarms by lazy { getSystemService(AlarmManager::class.java) }
-    private val wake by lazy {
-        PendingIntent.getForegroundService(
-            this, 0, Intent(this, TimerService::class.java).setAction(WAKE), PendingIntent.FLAG_IMMUTABLE
-        )
-    }
-    private val tabataLock by lazy {
+    private val wake by lazy { TimerWake(applicationContext) }
+    private val store by lazy { TimerCheckpointStore(applicationContext) }
+    private val phaseLock by lazy {
         getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketHubWear:tabata")
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketHubWear:timer-countdown")
             .apply { setReferenceCounted(false) }
     }
-    private var heldFor: Session? = null
-    private var alarmAt: Long? = null
+    private var heldUntil: Long? = null
+    private var alarm: WakePlan? = null
+    private var exactWake = false
     private var warned = false
     private var showing: Pair<Session, Long>? = null
+
     private val timeChange = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             // AlarmClockInfo uses wall time; all actual durations use elapsedRealtime.
             if (intent.action == Intent.ACTION_TIME_CHANGED) {
-                cancelPomodoro()
+                cancelWake()
                 showing = null
                 advance()
             }
@@ -85,6 +127,7 @@ class TimerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        live = this
         ContextCompat.registerReceiver(this, timeChange, IntentFilter(Intent.ACTION_TIME_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED)
     }
@@ -92,93 +135,106 @@ class TimerService : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == WAKE) alarmAt = null
-        advance()
+        live = this
+        try {
+            advance(startedForeground = true)
+        } finally {
+            releaseHandoff()
+        }
         return START_NOT_STICKY
     }
 
-    private fun advance() {
+    private fun advance(startedForeground: Boolean = false) {
         handler.removeCallbacks(step)
         val sampledAt = SystemClock.uptimeMillis()
         val now = SystemClock.elapsedRealtime()
         val pulse = timers.drain(now)
         val current = pulse.running.minByOrNull { it.reading.remainingMs }
-        if (current != null) {
-            val next = current.session to current.reading.phaseStartMs
-            if (showing != next) {
-                try {
+        try {
+            if (current != null) {
+                val next = current.session to current.reading.phaseStartMs
+                if (showing != next) {
                     startForeground(TimerNotice.ID, notices.running(current, now))
                     showing = next
-                } catch (_: IllegalStateException) {
-                    pauseOnFailure(this)
-                    stopSelf()
-                    return
+                }
+            } else if (startedForeground && showing == null) {
+                // A legitimate phase can finish while Android starts a cold service.
+                startForeground(TimerNotice.ID, notices.finishing())
+            }
+        } catch (_: IllegalStateException) {
+            pauseOnFailure(this)
+            cancelWake()
+            store.clear()
+            if (live === this) live = null
+            stopSelf()
+            return
+        }
+
+        holdBriefly(pulse.running, now)
+        val nextAlarm = WakePlan.next(pulse.running, now)
+        if (nextAlarm == null) {
+            cancelWake()
+            store.clear()
+        } else {
+            val replaced = nextAlarm != alarm
+            if (replaced || pulse.cues.isNotEmpty()) {
+                store.save(nextAlarm, now, TimerKind.entries.mapNotNull(timers::get))
+            }
+            if (replaced) {
+                cancelWake()
+                exactWake = wake.arm(nextAlarm)
+                alarm = nextAlarm
+                if (!exactWake && !warned) {
+                    warned = true
+                    Toast.makeText(this, R.string.timer_inexact, Toast.LENGTH_LONG).show()
                 }
             }
         }
-
-        holdTabata(pulse.running.find { it.kind == TimerKind.TABATA }?.session, now)
-        armPomodoro(pulse.running.find { it.kind == TimerKind.POMODORO }, now)
         alerts.play(pulse.cues)
         if (current == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             showing = null
+            if (live === this) live = null
             stopSelf()
         } else {
-            handler.postAtTime(step, sampledAt + pulse.running.minOf { it.untilCueMs })
+            // A normally long Pomodoro waits for its actual wakeup alarm, not an uptime
+            // callback. The countdown and short manual resumes still use the local clock
+            // for precision; denied exact access gets an awake fallback.
+            pulse.running.filter {
+                !exactWake || it.kind == TimerKind.TABATA || it.reading.remainingMs <= COUNTDOWN_WAKE_LEAD_MS
+            }.minOfOrNull { it.untilCueMs }?.let { handler.postAtTime(step, sampledAt + it) }
         }
     }
 
-    private fun holdTabata(session: Session?, now: Long) {
-        // One short finite session (120/240 s). Per-second idle alarms would be coalesced.
-        // Never hold a display lock or keep a lock throughout a Pomodoro or a pause.
-        if (session === heldFor && (session == null || tabataLock.isHeld)) return
-        if (heldFor != null && tabataLock.isHeld) tabataLock.release()
-        heldFor = session
-        if (session != null) tabataLock.acquire(session.tabataLeft(now) + 1_000L)
+    private fun holdBriefly(running: List<Running>, now: Long) {
+        // Wakeup alarms handle the idle gaps. A bounded lease is only for the playable
+        // countdown window or an imminent boundary after a manual resume.
+        val end = running.filter { it.reading.remainingMs <= COUNTDOWN_WAKE_LEAD_MS }
+            .maxOfOrNull { now + it.reading.remainingMs }
+        if (end == heldUntil && (end == null || phaseLock.isHeld)) return
+        if (heldUntil != null && phaseLock.isHeld) phaseLock.release()
+        heldUntil = end
+        if (end != null) phaseLock.acquire(end - now + 1_000L)
     }
 
-    private fun armPomodoro(current: Running?, now: Long) {
-        if (current == null) {
-            cancelPomodoro()
-            return
-        }
-        val due = now + current.reading.remainingMs
-        if (alarmAt == due) return
-        cancelPomodoro()
-        val remaining = (due - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
-        // A visible user timer alarm, not a periodic poll. Two-minute breaks are shorter than
-        // Android's idle quota for setExactAndAllowWhileIdle.
-        if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
-            try {
-                alarms.setAlarmClock(AlarmManager.AlarmClockInfo(
-                    System.currentTimeMillis() + remaining, TimerNotice.open(this, current.kind)
-                ), wake)
-                alarmAt = due
-                return
-            } catch (_: SecurityException) {
-                // A revocation can race with canScheduleExactAlarms().
-            }
-        }
-        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, due, wake)
-        alarmAt = due
-        if (!warned) {
-            warned = true
-            Toast.makeText(this, R.string.timer_inexact, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun cancelPomodoro() {
-        if (alarmAt != null) alarms.cancel(wake)
-        alarmAt = null
+    private fun cancelWake() {
+        alarm?.let(wake::cancel)
+        alarm = null
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(step)
         if (showing != null) stopForeground(STOP_FOREGROUND_REMOVE)
         unregisterReceiver(timeChange)
-        cancelPomodoro()
-        holdTabata(null, SystemClock.elapsedRealtime())
+        val now = SystemClock.elapsedRealtime()
+        if (!timers.isRunning(now)) {
+            cancelWake()
+            store.clear()
+        }
+        // Android may remove the service independently of a user's timer. Keep only the
+        // already-armed wake so its non-exported receiver can restore the same running clock.
+        holdBriefly(emptyList(), now)
+        if (live === this) live = null
         super.onDestroy()
     }
 }

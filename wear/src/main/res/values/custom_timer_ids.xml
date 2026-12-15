@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="custom_scroll" type="id" />
+    <item name="custom_heading" type="id" />
+    <item name="custom_start" type="id" />
+    <item name="custom_save" type="id" />
+    <item name="custom_prepare" type="id" />
+    <item name="custom_work" type="id" />
+    <item name="custom_rest" type="id" />
+    <item name="custom_rounds" type="id" />
+    <item name="custom_focus" type="id" />
+    <item name="custom_short" type="id" />
+    <item name="custom_long" type="id" />
+    <item name="custom_value" type="id" />
+    <item name="custom_minus" type="id" />
+    <item name="custom_plus" type="id" />
+    <item name="custom_range" type="id" />
+    <item name="custom_confirm" type="id" />
+</resources>

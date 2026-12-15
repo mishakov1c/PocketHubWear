@@ -83,6 +83,8 @@ internal class TimerNotice(private val app: Context) {
         return notification.build()
     }
 
+    fun finishing(): Notification = builder(TimerKind.TABATA, app.getString(R.string.finished)).build()
+
     fun paused(kind: TimerKind, session: Session?, now: Long) {
         val id = ID + 1 + kind.ordinal
         if (session?.paused != true || !manager.areNotificationsEnabled()) {

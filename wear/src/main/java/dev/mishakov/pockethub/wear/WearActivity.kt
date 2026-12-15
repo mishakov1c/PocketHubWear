@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.widget.Button
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.Lifecycle
 import java.time.Instant
@@ -31,6 +32,7 @@ class WearActivity : Activity() {
     private val tick = Runnable { render() }
     private var mode: TimerKind? = null
     internal val wallet = WalletScreens(this)
+    private val customEditor = CustomTimerEditor(this, ::show, ::startPlan)
     internal val about = AboutWatchScreen(this, unfinishedTimer = {
         val now = SystemClock.elapsedRealtime()
         TimerKind.entries.any { timers[it]?.read(now)?.finished == false }
@@ -58,6 +60,8 @@ class WearActivity : Activity() {
         val initial = if (savedInstanceState == null) TimerNotice.target(intent)
             else TimerKind.entries.find { it.name == savedInstanceState.getString(SELECTED_MODE) }
         show(initial)
+        if (savedInstanceState != null && initial != null && timers[initial] == null)
+            customEditor.restoreState(savedInstanceState, initial)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -71,6 +75,7 @@ class WearActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(SELECTED_MODE, mode?.name)
+        customEditor.saveState(outState)
         super.onSaveInstanceState(outState)
     }
 
@@ -83,6 +88,7 @@ class WearActivity : Activity() {
     }
 
     private fun navigateBack() {
+        if (customEditor.back()) return
         if (about.active) {
             show(null)
             return
@@ -122,6 +128,7 @@ class WearActivity : Activity() {
     }
 
     override fun onDestroy() {
+        customEditor.close()
         ambient.follow(false)
         about.destroy()
         wallet.destroy()
@@ -136,6 +143,7 @@ class WearActivity : Activity() {
     }
 
     private fun show(kind: TimerKind?) {
+        customEditor.close()
         if (about.active) about.close()
         ambient.follow(false)
         dim = null
@@ -163,9 +171,14 @@ class WearActivity : Activity() {
                 setContentView(R.layout.wear_start)
                 requireViewById<TextView>(R.id.title).setText(kind.label())
                 val presets = Preset.entries.filter { it.kind == kind }
+                val compact = resources.configuration.screenWidthDp < 192
+                if (compact) compactPresetRow()
                 signalButtons(kind)
-                presetButton(R.id.first, presets[0])
-                presetButton(R.id.second, presets[1])
+                presetButton(R.id.first, presets[0], compact)
+                presetButton(R.id.second, presets[1], compact)
+                requireViewById<Button>(R.id.custom).setOnClickListener {
+                    if (timers[kind] == null) customEditor.open(kind) else show(kind)
+                }
             }
             else -> {
                 setContentView(R.layout.timer)
@@ -221,7 +234,21 @@ class WearActivity : Activity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
     }
 
-    private fun presetButton(id: Int, preset: Preset) {
+    private fun compactPresetRow() {
+        val row = requireViewById<LinearLayout>(R.id.factory_presets)
+        row.orientation = LinearLayout.HORIZONTAL
+        for (id in listOf(R.id.first, R.id.second)) {
+            requireViewById<Button>(id).apply {
+                val params = layoutParams as LinearLayout.LayoutParams
+                params.width = 0
+                params.weight = 1f
+                layoutParams = params
+                setPadding(2, paddingTop / 2, 2, paddingBottom / 2)
+            }
+        }
+    }
+
+    private fun presetButton(id: Int, preset: Preset, compact: Boolean) {
         requireViewById<Button>(id).apply {
             val label = when (preset) {
                 Preset.TABATA_8 -> R.string.tabata_8
@@ -230,15 +257,17 @@ class WearActivity : Activity() {
                 Preset.POMODORO_10 -> R.string.pomodoro_10
             }
             setText(label)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.play, 0, 0, 0)
+            if (!compact) setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.play, 0, 0, 0)
             contentDescription = getString(R.string.start, getString(label))
-            setOnClickListener {
-                timers.start(preset, SystemClock.elapsedRealtime())
-                TimerService.sync(this@WearActivity, preset.kind)
-                show(preset.kind)
-                requestTimerNotification()
-            }
+            setOnClickListener { startPlan(preset.plan) }
         }
+    }
+
+    private fun startPlan(plan: TimerPlan) {
+        timers.start(plan, SystemClock.elapsedRealtime())
+        TimerService.sync(this, plan.kind)
+        show(plan.kind)
+        requestTimerNotification()
     }
 
     private fun render() {
@@ -252,7 +281,7 @@ class WearActivity : Activity() {
             if (session != null && sample != null) {
                 previous[kind] = sample
                 if (!session.paused) sample.nextTickMs?.let { delay = minOf(delay, it) }
-                if (kind == mode) {
+                if (kind == mode && !customEditor.active) {
                     ambient.follow(!sample.finished)
                     if (sample.finished) dim = null
                     paintTimer(session, sample, now)
@@ -288,7 +317,7 @@ class WearActivity : Activity() {
         if (dim != null) {
             // Updates are only guaranteed roughly once per minute. Show a target time,
             // never a frozen running countdown or an already obsolete Tabata round.
-            val tabata = session.preset.kind == TimerKind.TABATA
+            val tabata = session.plan.kind == TimerKind.TABATA
             requireViewById<TextView>(R.id.phase).setText(when {
                 session.paused -> R.string.paused
                 tabata -> R.string.finish_at
@@ -302,7 +331,7 @@ class WearActivity : Activity() {
             return
         }
         val phaseName = getString(sample.phase.label())
-        val color = getColor(if (session.preset.kind == TimerKind.TABATA) R.color.tabata else R.color.pomodoro)
+        val color = getColor(if (session.plan.kind == TimerKind.TABATA) R.color.tabata else R.color.pomodoro)
         face.display(sample, color)
         requireViewById<TextView>(R.id.phase).apply {
             text = if (session.paused) getString(R.string.paused) else phaseName
@@ -311,11 +340,11 @@ class WearActivity : Activity() {
         requireViewById<TextView>(R.id.clock).text = sample.clock()
         val caption = when {
             session.paused -> phaseName
-            session.preset.kind == TimerKind.TABATA -> getString(R.string.round)
+            session.plan.kind == TimerKind.TABATA -> getString(R.string.round)
             else -> getString(R.string.cycle)
         }
         requireViewById<TextView>(R.id.round).text =
-            getString(R.string.counter, caption, sample.round, session.preset.rounds)
+            getString(R.string.counter, caption, sample.round, session.plan.rounds)
         requireViewById<ImageButton>(R.id.toggle).apply {
             if (backgroundTintList?.defaultColor != color) backgroundTintList = ColorStateList.valueOf(color)
             val action = when {

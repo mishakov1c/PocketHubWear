@@ -38,6 +38,8 @@
                 android:value="User-started standalone interval timers with time-critical audible and vibration cues while the watch screen is off. Stops on pause, reset or completion." />
         </service>
 
+        <receiver android:name=".TimerWakeReceiver" android:exported="false" />
+
         <activity
             android:name=".WearActivity"
             android:exported="true"

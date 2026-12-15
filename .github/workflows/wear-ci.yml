@@ -3,14 +3,14 @@ name: Check Wear beta
 on:
   push:
     branches:
-      - feature/wear-beta-4
+      - feature/wear-screen-off-cues
 
 permissions:
   contents: read
 
 jobs:
   check:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-beta-4'
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-screen-off-cues'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -48,7 +48,7 @@ jobs:
       - name: Keep the unsigned release candidate for independent verification
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: PocketHubWear-0.1.0-beta.4-unsigned
+          name: PocketHubWear-0.1.0-beta.5-unsigned
           path: wear/build/outputs/apk/release/wear-release-unsigned.apk
           if-no-files-found: error
           compression-level: 0
@@ -56,7 +56,7 @@ jobs:
 
 
   wear-upgrade:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-beta-4'
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-screen-off-cues'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -67,3 +67,16 @@ jobs:
       - name: Check Android Keystore and Wallet across restart and in-place upgrade
         shell: bash
         run: bash ci/wear-upgrade-emulator.sh
+
+  wear-screen-off:
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-screen-off-cues'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Test Wear timers with display off and simulated deep idle
+        shell: bash
+        run: bash ci/screen-off-emulator.sh

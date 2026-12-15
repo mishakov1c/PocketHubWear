@@ -3,9 +3,7 @@ package dev.mishakov.pockethub.wear
 internal enum class TimerKind { TABATA, POMODORO }
 internal enum class Phase { PREPARE, WORK, REST, LONG_REST, FINISHED }
 
-private data class Step(val phase: Phase, val round: Int, val lengthMs: Long)
-
-/** A fixed, short sequence. Only Pomodoro repeats. No tick counter or wall clock. */
+/** Factory presets retain their labels and exact timing. */
 internal enum class Preset(
     val kind: TimerKind,
     val rounds: Int,
@@ -18,36 +16,10 @@ internal enum class Preset(
     POMODORO_25(TimerKind.POMODORO, 4, 25 * 60, 5 * 60, 15 * 60),
     POMODORO_10(TimerKind.POMODORO, 4, 10 * 60, 2 * 60, 5 * 60);
 
-    private val steps = buildList {
-        if (kind == TimerKind.TABATA) add(Step(Phase.PREPARE, 1, 10_000))
-        for (round in 1..rounds) {
-            add(Step(Phase.WORK, round, workSeconds * 1_000L))
-            if (round < rounds) {
-                add(Step(Phase.REST, round, restSeconds * 1_000L))
-            } else if (kind == TimerKind.POMODORO) {
-                add(Step(Phase.LONG_REST, round, longRestSeconds * 1_000L))
-            }
-        }
-    }
-    private val cycleMs = steps.sumOf { it.lengthMs }
-
-    val tabataLengthMs: Long get() {
-        check(kind == TimerKind.TABATA)
-        return cycleMs
-    }
-
-    fun sample(activeMs: Long): Reading {
-        require(activeMs >= 0L)
-        var offset = if (kind == TimerKind.POMODORO) activeMs % cycleMs else activeMs
-        for (step in steps) {
-            if (offset < step.lengthMs) {
-                return Reading(step.phase, step.round, step.lengthMs - offset, activeMs - offset, offset)
-            }
-            offset -= step.lengthMs
-        }
-        // No recovery interval after the last Tabata work phase.
-        return Reading(Phase.FINISHED, rounds, 0, cycleMs, offset)
-    }
+    val plan = TimerPlan(kind, if (kind == TimerKind.TABATA) 10 else 0,
+        workSeconds, restSeconds, rounds, longRestSeconds)
+    val tabataLengthMs: Long get() = plan.tabataLengthMs
+    fun sample(activeMs: Long): Reading = plan.sample(activeMs)
 }
 
 internal data class Reading(
@@ -67,17 +39,22 @@ internal data class Reading(
 }
 
 internal data class Session(
-    val preset: Preset,
-    private val anchorMs: Long,
-    private val accumulatedMs: Long = 0L,
+    val plan: TimerPlan,
+    internal val anchorMs: Long,
+    internal val accumulatedMs: Long = 0L,
     val paused: Boolean = false
 ) {
+    constructor(preset: Preset, anchorMs: Long, accumulatedMs: Long = 0L, paused: Boolean = false) :
+        this(preset.plan, anchorMs, accumulatedMs, paused)
+
+    val preset: Preset? get() = Preset.entries.firstOrNull { it.plan == plan }
+
     private fun activeMs(nowMs: Long): Long =
         if (paused) accumulatedMs else accumulatedMs + (nowMs - anchorMs).coerceAtLeast(0L)
 
-    fun read(nowMs: Long): Reading = preset.sample(activeMs(nowMs))
+    fun read(nowMs: Long): Reading = plan.sample(activeMs(nowMs))
 
-    fun tabataLeft(nowMs: Long) = (preset.tabataLengthMs - activeMs(nowMs)).coerceAtLeast(0L)
+    fun tabataLeft(nowMs: Long) = (plan.tabataLengthMs - activeMs(nowMs)).coerceAtLeast(0L)
 
     fun pause(nowMs: Long): Session =
         if (paused || read(nowMs).finished) this
@@ -89,7 +66,7 @@ internal data class Session(
 
 internal enum class Chime { THREE, TWO, ONE, START, ZERO, CHANGE, FINISH }
 internal data class Running(val session: Session, val reading: Reading) {
-    val kind get() = session.preset.kind
+    val kind get() = session.plan.kind
     val untilCueMs get() = when {
         kind == TimerKind.POMODORO -> reading.remainingMs
         reading.remainingMs > 3_000L -> reading.remainingMs - 3_000L
@@ -120,7 +97,7 @@ internal class TimerBank {
             val cue = when {
                 last == null && sample.phaseStartMs == 0L && sample.phaseAgeMs < 1_000L -> Chime.START
                 kind == TimerKind.POMODORO ->
-                    if (sample.signalAfter(last, 60_000L)) Chime.CHANGE else null
+                    if (sample.signalAfter(last, 8_000L)) Chime.CHANGE else null
                 sample.signalAfter(last, 3_000L) ->
                     if (sample.finished) Chime.FINISH else Chime.ZERO
                 sample.finished || (sample.seconds == last?.seconds && !newPhase) -> null
@@ -134,15 +111,27 @@ internal class TimerBank {
         return Pulse(running, cues)
     }
 
-    fun start(preset: Preset, nowMs: Long) {
-        if (sessions[preset.kind] == null) sessions[preset.kind] = Session(preset, nowMs)
+    fun restore(active: List<Session>, sampledAt: Long) {
+        sessions.clear()
+        previous.clear()
+        for (session in active) {
+            val kind = session.plan.kind
+            sessions[kind] = session
+            previous[kind] = session.read(sampledAt)
+        }
+    }
+
+    fun start(preset: Preset, nowMs: Long) = start(preset.plan, nowMs)
+
+    fun start(plan: TimerPlan, nowMs: Long) {
+        if (sessions[plan.kind] == null) sessions[plan.kind] = Session(plan, nowMs)
     }
 
     fun toggle(kind: TimerKind, nowMs: Long, restart: Boolean) {
         val session = sessions[kind] ?: return
         val next = when {
             // A tap on Pause just as the last interval ends must not start another session.
-            restart && session.read(nowMs).finished -> Session(session.preset, nowMs)
+            restart && session.read(nowMs).finished -> Session(session.plan, nowMs)
             restart -> session
             session.paused -> session.resume(nowMs)
             else -> session.pause(nowMs)

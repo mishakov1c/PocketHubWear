@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# Disposable, lab-only APKs. No publishing, real devices or production package/signature.
+set -euo pipefail
+DRAFT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export JAVA_HOME="$JAVA_HOME_21_X64"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/wear-screen-off-avds"
+export ANDROID_USER_HOME="$RUNNER_TEMP/wear-screen-off-android-user"
+mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+image='system-images;android-36;android-wear-signed;x86_64'
+lab="$RUNNER_TEMP/pockethubwear-screen-off-fixture"
+app=dev.mishakov.pockethub.timerlab
+tools="$ANDROID_HOME/build-tools/36.0.0"
+serial=emulator-5556
+bootlog="$RUNNER_TEMP/wear-screen-off-boot.log"
+
+test -c /dev/kvm
+# This permission affects only the runner's virtual CPU accelerator, not the watch.
+sudo chmod a+rw /dev/kvm
+sdkmanager "emulator" "platform-tools" "$image"
+echo no | avdmanager create avd -n phw_lifecycle_lab -k "$image" -d wearos_large_round -p "$ANDROID_AVD_HOME/phw_lifecycle_lab.avd"
+test -r "$ANDROID_AVD_HOME/phw_lifecycle_lab.ini"
+emulator -list-avds | grep -Fx phw_lifecycle_lab
+adb start-server
+emulator -avd phw_lifecycle_lab -port 5556 -no-window -no-snapshot -gpu swiftshader_indirect >"$bootlog" 2>&1 &
+emulator_pid=$!
+trap 'kill "$emulator_pid" 2>/dev/null || true; tail -35 "$bootlog"' EXIT
+sleep 5
+kill -0 "$emulator_pid"
+
+python3 "$DRAFT/screen-off-fixtures.py" "$lab"
+cd "$RUNNER_TEMP"
+curl --proto '=https' --proto-redir '=https' -fLsS --retry 3 -o gradle.zip \
+  https://services.gradle.org/distributions/gradle-9.6.1-bin.zip
+echo '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  gradle.zip' | sha256sum -c -
+unzip -q gradle.zip
+cd "$lab"
+keytool -genkeypair -alias synthetic -keystore "$lab/fixture.p12" -storepass discarded-fixture \
+  -dname CN=PocketHubWear-Synthetic-Test -keyalg RSA -keysize 2048 -validity 3
+
+build() {
+  local apk="$1"
+  "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" :wear:assembleRelease \
+    -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \
+    --no-daemon --console=plain --max-workers=3
+  "$tools/apksigner" sign --ks "$lab/fixture.p12" --ks-pass pass:discarded-fixture \
+    --out "$apk" wear/build/outputs/apk/release/wear-release-unsigned.apk
+  "$tools/apksigner" verify "$apk"
+  "$tools/aapt2" dump badging "$apk" | grep -F "package: name='$app'"
+}
+
+build "$lab/first.apk"
+
+a() { adb -s "$serial" "$@"; }
+timeout 200 adb -s "$serial" wait-for-device
+booted=''
+for i in $(seq 1 90); do
+  booted="$(a shell getprop sys.boot_completed | tr -d '\r')"
+  [[ "$booted" == 1 ]] && break
+  sleep 2
+done
+[[ "$booted" == 1 ]]
+[[ "$(a shell getprop ro.build.version.sdk | tr -d '\r')" == 36 ]]
+a shell pm list features | grep -Fx 'feature:android.hardware.type.watch'
+a shell input keyevent KEYCODE_WAKEUP
+a shell wm dismiss-keyguard
+a install "$lab/first.apk"
+a shell pm grant "$app" android.permission.POST_NOTIFICATIONS
+
+# Disable AOD only on this otherwise-disposable emulator; allow the ordinary display timeout.
+a shell settings put secure doze_always_on 0
+a shell settings put system screen_off_timeout 15000
+a shell svc power stayon false
+sleep 18
+start() { a shell am start -W -n "$app/dev.mishakov.pockethub.wear.WearActivity" >/dev/null; }
+tapid() {
+  a shell uiautomator dump /sdcard/wear-timer-lab.xml >/dev/null
+  a shell cat /sdcard/wear-timer-lab.xml >"$RUNNER_TEMP/wear-timer-lab.xml"
+  local pos
+  pos=$(python3 - "$RUNNER_TEMP/wear-timer-lab.xml" "$1" <<'PY'
+import re,sys,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).iter("node"):
+    if n.get("resource-id","").endswith("/"+sys.argv[2]):
+        x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds")))
+        print((x+r)//2,(y+b)//2); break
+else: raise SystemExit(1)
+PY
+  ) || return 1
+  a shell input tap $pos
+}
+launch_tap() {
+  a shell input keyevent KEYCODE_WAKEUP
+  for i in $(seq 1 10); do start; tapid "$1" && return; sleep 3; done
+  return 1
+}
+panel_off() {
+  for i in $(seq 1 18); do
+    if a shell dumpsys power | grep -Eq 'Display Power: state=OFF'; then
+      a shell dumpsys power | grep -E 'Display Power|mWakefulness='
+      return
+    fi
+    sleep 1
+  done
+  a shell dumpsys power
+  return 1
+}
+logs() { a logcat -d -s PHWTimerLab:I; }
+wake() { a shell dumpsys deviceidle unforce; a shell dumpsys battery reset; a shell input keyevent KEYCODE_WAKEUP; }
+trap 'wake || true; kill "$emulator_pid" 2>/dev/null || true; tail -20 "$bootlog"' EXIT
+
+a logcat -c
+launch_tap second # Home -> Pomodoro
+tapid second     # 10/2 preset, duration shortened only in fixture
+a shell input keyevent KEYCODE_HOME
+panel_off
+a shell dumpsys battery unplug
+a shell dumpsys deviceidle force-idle deep
+a shell dumpsys deviceidle get deep | grep -w IDLE
+for i in $(seq 1 58); do
+  if logs | grep -Eq 'CUE=.*POMODORO=CHANGE'; then break; fi
+  sleep 1
+done
+a shell dumpsys vibrator_manager >"$RUNNER_TEMP/vibrator-pomodoro.txt"
+grep -F -C2 "$app" "$RUNNER_TEMP/vibrator-pomodoro.txt" || true
+a shell dumpsys audio >"$RUNNER_TEMP/audio-pomodoro.txt"
+logs
+logs >"$RUNNER_TEMP/pomodoro-cues.txt"
+python3 - "$RUNNER_TEMP/pomodoro-cues.txt" <<'PY2'
+import re, sys
+events=open(sys.argv[1]).readlines()
+for i, line in enumerate(events):
+    if not re.search(r'CUE=.*POMODORO=CHANGE.*interactive=false display=1',line): continue
+    cue=int(re.search(r'elapsed=(\d+)',line)[1])
+    for receive in reversed(events[:i]):
+        m=re.search(r'WAKE_RECEIVER interactive=false display=1 idle=(true|false) elapsed=(\d+)',receive)
+        if m and 0 <= cue-int(m[2]) <= 1500:
+            print(f"Exact receiver to cue: {cue-int(m[2])} ms; receiver idle={m[1]}")
+            sys.exit()
+raise SystemExit("No exact-alarm receiver and OFF Pomodoro cue pair")
+PY2
+logs | grep 'AUDIO_PLAY state=3 hz=990'
+logs | grep 'HAPTIC_SUBMITTED hz=990'
+wake
+start
+# Reset the Pomodoro before running Tabata, avoiding cue coalescing.
+tapid reset || { tapid second; tapid reset; }
+a shell input keyevent KEYCODE_BACK
+a logcat -c
+launch_tap first
+tapid second
+a shell input keyevent KEYCODE_HOME
+panel_off
+sleep 12
+logs
+logs >"$RUNNER_TEMP/tabata-cues.txt"
+python3 - "$RUNNER_TEMP/tabata-cues.txt" <<'PY2'
+import re,sys
+events=open(sys.argv[1]).readlines()
+marks=[]
+for cue,hz in zip(("THREE","TWO","ONE","ZERO"),(660,784,880,1100)):
+    for i,line in enumerate(events):
+        m=re.search(r"CUE=.*TABATA="+cue+r".*interactive=false display=1.*elapsed=(\d+)",line)
+        if not m: continue
+        between=[]
+        for entry in events[i+1:]:
+            if " CUE=" in entry or " WAKE_RECEIVER" in entry: break
+            between.append(entry)
+        if any(f"HAPTIC_SUBMITTED hz={hz}" in v for v in between) and any(f"AUDIO_PLAY state=3 hz={hz}" in v for v in between):
+            marks.append(int(m[1])); break
+    else: raise SystemExit("Missing OFF Tabata cue/corresponding audio and haptic requests: "+cue)
+intervals=[b-a for a,b in zip(marks,marks[1:])]
+assert all(700 <= ms <= 1400 for ms in intervals), intervals
+print("Tabata cue intervals (ms):",intervals)
+PY2
+a shell dumpsys vibrator_manager >"$RUNNER_TEMP/vibrator-tabata.txt"
+grep -F -C2 "$app" "$RUNNER_TEMP/vibrator-tabata.txt" || true
+a shell dumpsys audio >"$RUNNER_TEMP/audio-tabata.txt"
+wake
+start
+tapid toggle || { tapid first; tapid toggle; }
+a logcat -c
+sleep 8
+if logs | grep -q 'CUE=.*TABATA'; then echo 'Unexpected duplicate while paused'; exit 1; fi
+tapid reset
+a logcat -c
+sleep 5
+if logs | grep -q 'CUE=.*TABATA'; then echo 'Unexpected duplicate after reset'; exit 1; fi
