@@ -39,4 +39,11 @@
     <string name="receive_expired">Time expired. Cards unchanged.</string>
     <string name="received_count">Cards received: %1$d</string>
     <string name="received_empty">List cleared</string>
+    <string name="timer_signals">Timer status</string>
+    <string name="sound">Sound</string>
+    <string name="vibration">Vibration</string>
+    <string name="signal_enabled">On</string>
+    <string name="signal_disabled">Off</string>
+    <string name="timer_unavailable">Timer paused. Reopen the app and tap Resume.</string>
+    <string name="timer_inexact">Allow Alarms and reminders in Settings for precise background alerts.</string>
 </resources>

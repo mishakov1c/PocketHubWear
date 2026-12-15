@@ -11,6 +11,7 @@ TOOLS = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0"
 REQUIRED = {
     "FavoritesInboxTest", "TimerTest", "WalletScreensTest",
     "WalletSymbolTest", "WearActivityTest", "WalletReceiverTest",
+    "CuePlanTest", "TimerServiceTest",
 }
 
 
@@ -27,14 +28,14 @@ def verify_tests(variant):
     require(all(int(s.get(k)) == 0 for s in suites for k in ("skipped", "errors", "failures")),
             f"{variant}: some tests did not pass")
     count = sum(int(s.get("tests")) for s in suites)
-    require(count >= 62, f"{variant}: insufficient test coverage: {count}")
+    require(count >= 82, f"{variant}: insufficient test coverage: {count}")
     print(f"{variant}: {count} tests passed, none skipped")
 
 
 def verify_apk(variant):
     debug = variant == "debug"
     app = "dev.mishakov.pockethub.release" + (".dev" if debug else "")
-    version = "0.1.0-beta.1" + ("-dev" if debug else "")
+    version = "0.1.0-beta.2" + ("-dev" if debug else "")
     apk = ROOT / "outputs/apk" / variant / f"wear-{variant}-unsigned.apk"
     subprocess.run([TOOLS / "zipalign", "-c", "-P", "16", "4", apk], check=True)
     signature = subprocess.run([TOOLS / "apksigner", "verify", apk], capture_output=True, text=True)
@@ -45,7 +46,7 @@ def verify_apk(variant):
     )
     require(f'package="{app}"' in manifest, f"{variant}: package")
     for key, value in {
-        "versionCode": "1", "versionName": f'"{version}"', "minSdkVersion": "30",
+        "versionCode": "2", "versionName": f'"{version}"', "minSdkVersion": "30",
         "targetSdkVersion": "36", "allowBackup": "false", "fullBackupContent": "false",
     }.items():
         require(re.search(rf":{key}\(.*?\)={re.escape(value)}(?:\s|$)", manifest), f"{variant}: {key}")
@@ -54,8 +55,30 @@ def verify_apk(variant):
             f"{variant}: not watch-only")
     require(re.search(r'com\.google\.android\.wearable\.standalone[\s\S]*?:value\(.*?\)=true', manifest),
             f"{variant}: standalone flag")
-    require(not re.search(r"E: (provider|receiver|service|permission|uses-permission|activity-alias)", manifest),
+    require(not re.search(r"E: (provider|receiver|activity-alias|uses-permission-sdk)", manifest),
             f"{variant}: unexpected component or permission")
+    # AndroidX Core adds exactly one application-local, signature-only receiver permission.
+    local = app + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    sections = re.split(r"\s*E: ", manifest)
+    permissions = [s for s in sections if s.startswith("permission ")]
+    require(len(permissions) == 1 and f'="{local}"' in permissions[0]
+            and re.search(r":protectionLevel\(.*?\)=0x00000002\b", permissions[0]),
+            f"{variant}: permission is not signature-only")
+    uses = [s for s in sections if s.startswith("uses-permission ")]
+    expected = {local} | {"android.permission." + name for name in (
+        "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "WAKE_LOCK", "VIBRATE",
+        "POST_NOTIFICATIONS", "USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM")}
+    names = {re.search(r':name\(.*?\)="([^"]+)"', s).group(1) for s in uses}
+    require(names == expected and len(uses) == len(expected), f"{variant}: permission set {names}")
+    old_alarm = next(s for s in uses if "SCHEDULE_EXACT_ALARM" in s)
+    require(re.search(r":maxSdkVersion\(.*?\)=32\b", old_alarm), f"{variant}: exact alarm SDK split")
+    services = [s for s in sections if s.startswith("service ")]
+    require(len(services) == 1 and '="dev.mishakov.pockethub.wear.TimerService"' in services[0]
+            and re.search(r":exported\(.*?\)=false\b", services[0])
+            and re.search(r":stopWithTask\(.*?\)=false\b", services[0])
+            and re.search(r":foregroundServiceType\(.*?\)=0x40000000\b", services[0])
+            and "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" in manifest,
+            f"{variant}: unexpected service or exposure")
     activities = re.split(r"E: activity ", manifest)[1:]
     require(len(activities) == 2, f"{variant}: unexpected number of activities")
     for name, exported in {

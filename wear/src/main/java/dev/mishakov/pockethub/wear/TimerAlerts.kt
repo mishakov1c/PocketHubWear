@@ -1,0 +1,153 @@
+package dev.mishakov.pockethub.wear
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.media.ToneGenerator
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import kotlin.math.PI
+import kotlin.math.sin
+
+internal data class SignalOptions(val sound: Boolean = true, val vibration: Boolean = true) {
+    fun save(context: Context, kind: TimerKind) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(kind.name + "_sound", sound)
+            .putBoolean(kind.name + "_buzz", vibration)
+            .apply()
+    }
+
+    companion object {
+        const val FILE = "timer_signals"
+        fun read(context: Context, kind: TimerKind): SignalOptions {
+            val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            return SignalOptions(
+                prefs.getBoolean(kind.name + "_sound", true),
+                prefs.getBoolean(kind.name + "_buzz", true)
+            )
+        }
+    }
+}
+
+// A rising 3-2-1, then one distinct longer zero. The last zero doubles as the finish.
+internal data class Pattern(val hz: Int, val timings: LongArray) {
+    val duration = timings.sum()
+    fun pcm(): ByteArray {
+        // 24 kHz, mono, signed 16-bit little endian. Short ramps avoid clicks on the watch speaker.
+        val bytes = ByteArray(duration.toInt() * 24 * 2)
+        var frame = 0
+        for ((segment, ms) in timings.withIndex()) {
+            val count = ms.toInt() * 24
+            if (segment % 2 != 0) {
+                for (i in 0 until count) {
+                    val ramp = minOf(i, count - 1 - i, 144) / 144.0
+                    val value = (22_000 * ramp * sin(2 * PI * hz * i / 24_000.0)).toInt()
+                    bytes[(frame + i) * 2] = value.toByte()
+                    bytes[(frame + i) * 2 + 1] = (value shr 8).toByte()
+                }
+            }
+            frame += count
+        }
+        return bytes
+    }
+}
+
+internal val Chime.pattern get() = when (this) {
+    Chime.THREE -> Pattern(660, longArrayOf(0, 90))
+    Chime.TWO -> Pattern(784, longArrayOf(0, 90))
+    Chime.ONE -> Pattern(880, longArrayOf(0, 100))
+    Chime.START -> Pattern(880, longArrayOf(0, 180))
+    Chime.ZERO -> Pattern(1_100, longArrayOf(0, 330))
+    Chime.CHANGE -> Pattern(990, longArrayOf(0, 350, 160, 350, 160, 350))
+    Chime.FINISH -> Pattern(1_100, longArrayOf(0, 450, 160, 450))
+}
+
+private val alarmAudio by lazy {
+    AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+}
+
+/** Alarm output is independent of UI focus, touch-feedback preferences and phone connectivity. */
+internal class TimerAlerts(context: Context) {
+    private val app = context.applicationContext
+    private val handler = Handler(Looper.getMainLooper())
+
+    fun play(cues: Map<TimerKind, Chime>) {
+        if (cues.isEmpty()) return
+        val settings = cues.keys.associateWith { SignalOptions.read(app, it) }
+        // Simultaneous phases: independently choose the strongest requested cue on each channel.
+        val sound = cues.filterKeys { settings.getValue(it).sound }.values.maxOrNull()?.pattern
+        val buzz = cues.filterKeys { settings.getValue(it).vibration }.values.maxOrNull()?.pattern
+        if (sound == null && buzz == null) return
+        val tail = maxOf(sound?.duration ?: 0L, buzz?.duration ?: 0L) + 300L
+        val lock = app.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketHubWear:timer-cue")
+        lock.acquire(tail + 500L)
+        handler.postDelayed({ if (lock.isHeld) lock.release() }, tail)
+        // A watch without a vibrator must still play audio and vice versa.
+        try {
+            if (buzz != null) vibrate(buzz)
+        } catch (_: RuntimeException) {
+            // Optional motor unavailable or disabled by this device.
+        }
+        try {
+            if (sound != null) tone(sound)
+        } catch (_: RuntimeException) {
+            // No working audio output. Do not cancel subsequent phases.
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate(pattern: Pattern) {
+        val motor = if (Build.VERSION.SDK_INT >= 31) {
+            app.getSystemService(VibratorManager::class.java).defaultVibrator
+        } else {
+            app.getSystemService(Vibrator::class.java)
+        }
+        if (!motor.hasVibrator()) return
+        val effect = VibrationEffect.createWaveform(pattern.timings, -1)
+        if (Build.VERSION.SDK_INT >= 33) {
+            motor.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+        } else {
+            motor.vibrate(effect, alarmAudio)
+        }
+    }
+
+    private fun tone(pattern: Pattern) {
+        var pending: AudioTrack? = null
+        try {
+            val pcm = pattern.pcm()
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(alarmAudio)
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(24_000)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcm.size)
+                .build()
+            pending = track
+            check(track.write(pcm, 0, pcm.size) == pcm.size)
+            track.play()
+            handler.postDelayed({ track.release() }, pattern.duration + 250L)
+        } catch (_: RuntimeException) {
+            pending?.release()
+            // Some OEM drivers cannot play short static PCM. Stay on the user's alarm stream.
+            val fallback = ToneGenerator(AudioManager.STREAM_ALARM, 80)
+            handler.postDelayed({ fallback.release() }, pattern.duration + 250L)
+            fallback.startTone(
+                if (pattern.duration < 150) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_ACK,
+                pattern.duration.toInt()
+            )
+        }
+    }
+}

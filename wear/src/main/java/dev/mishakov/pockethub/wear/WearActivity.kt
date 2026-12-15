@@ -1,23 +1,24 @@
 package dev.mishakov.pockethub.wear
 
+import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
-import java.util.Locale
 
 class WearActivity : Activity() {
     private companion object {
         const val SELECTED_MODE = "selected_mode"
         // Returning through the launcher in the same process does not reset a timer.
-        val timers = TimerBank()
+        val timers get() = TimerService.timers
     }
 
     // A pending view traversal must not delay the phase transition by an extra frame.
@@ -43,7 +44,18 @@ class WearActivity : Activity() {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback
             )
         }
-        show(TimerKind.entries.find { it.name == savedInstanceState?.getString(SELECTED_MODE) })
+        val initial = if (savedInstanceState == null) TimerNotice.target(intent)
+            else TimerKind.entries.find { it.name == savedInstanceState.getString(SELECTED_MODE) }
+        show(initial)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val target = TimerNotice.target(intent) ?: return
+        if (timers[target] != null) {
+            wallet.homeShown()
+            show(target)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -110,6 +122,7 @@ class WearActivity : Activity() {
                 setContentView(R.layout.wear_start)
                 requireViewById<TextView>(R.id.title).setText(kind.label())
                 val presets = Preset.entries.filter { it.kind == kind }
+                signalButtons(kind)
                 presetButton(R.id.first, presets[0])
                 presetButton(R.id.second, presets[1])
             }
@@ -118,16 +131,53 @@ class WearActivity : Activity() {
                 requireViewById<TextView>(R.id.title).setText(kind.label())
                 requireViewById<ImageButton>(R.id.toggle).setOnClickListener {
                     timers.toggle(kind, SystemClock.elapsedRealtime(), restart = previous[kind]?.finished == true)
+                    TimerService.sync(this, kind)
                     render()
                 }
                 requireViewById<ImageButton>(R.id.reset).setOnClickListener {
                     timers.reset(kind)
+                    TimerService.sync(this, kind)
                     previous.remove(kind)
                     show(kind)
                 }
             }
         }
         render()
+    }
+
+    private fun signalButtons(kind: TimerKind) {
+        var options = SignalOptions.read(this, kind)
+        fun bind(id: Int, enabled: Boolean, icon: Int, description: Int, change: () -> Unit) {
+            requireViewById<ImageButton>(id).apply {
+                setImageResource(icon)
+                backgroundTintList = ColorStateList.valueOf(getColor(
+                    if (!enabled) R.color.outline
+                    else if (kind == TimerKind.TABATA) R.color.tabata else R.color.pomodoro))
+                imageTintList = ColorStateList.valueOf(getColor(
+                    if (enabled) android.R.color.black else R.color.neutral))
+                contentDescription = getString(description)
+                stateDescription = getString(if (enabled) R.string.signal_enabled else R.string.signal_disabled)
+                setOnClickListener {
+                    change()
+                    options.save(context, kind)
+                    signalButtons(kind)
+                }
+            }
+        }
+        bind(R.id.sound, options.sound, if (options.sound) R.drawable.sound else R.drawable.mute,
+            R.string.sound) { options = options.copy(sound = !options.sound) }
+        bind(R.id.vibration, options.vibration, if (options.vibration) R.drawable.buzz else R.drawable.no_buzz,
+            R.string.vibration) { options = options.copy(vibration = !options.vibration) }
+    }
+
+    private fun requestTimerNotification() {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences(SignalOptions.FILE, MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        // Permission affects the return shortcut, not the actual timer or alarm outputs.
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
     }
 
     private fun presetButton(id: Int, preset: Preset) {
@@ -143,7 +193,9 @@ class WearActivity : Activity() {
             contentDescription = getString(R.string.start, getString(label))
             setOnClickListener {
                 timers.start(preset, SystemClock.elapsedRealtime())
+                TimerService.sync(this@WearActivity, preset.kind)
                 show(preset.kind)
+                requestTimerNotification()
             }
         }
     }
@@ -153,13 +205,11 @@ class WearActivity : Activity() {
         val sampledAt = SystemClock.uptimeMillis()
         val now = SystemClock.elapsedRealtime()
         var delay = Long.MAX_VALUE
-        var signal = false
         for (kind in TimerKind.entries) {
             val session = timers[kind]
             val sample = session?.read(now)
             if (session != null && sample != null) {
-                val last = previous.put(kind, sample)
-                if (sample.signalAfter(last)) signal = true
+                previous[kind] = sample
                 if (!session.paused) sample.nextTickMs?.let { delay = minOf(delay, it) }
                 if (kind == mode) paintTimer(session, sample)
             }
@@ -177,21 +227,11 @@ class WearActivity : Activity() {
             }
         }
         if (!visible) return
-        if (signal && hasWindowFocus()) {
-            // Foreground only; respect the watch's haptics settings. Never replay a queue.
-            window.decorView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-        }
         if (delay != Long.MAX_VALUE) handler.postAtTime(tick, sampledAt + delay)
     }
 
     private fun paintTimer(session: Session, sample: Reading) {
-        val phaseName = getString(when (sample.phase) {
-            Phase.PREPARE -> R.string.prepare
-            Phase.WORK -> R.string.work
-            Phase.REST -> R.string.rest
-            Phase.LONG_REST -> R.string.long_rest
-            Phase.FINISHED -> R.string.finished
-        })
+        val phaseName = getString(sample.phase.label())
         val color = getColor(if (session.preset.kind == TimerKind.TABATA) R.color.tabata else R.color.pomodoro)
         requireViewById<TimerFace>(R.id.timer_face).display(sample, color)
         requireViewById<TextView>(R.id.phase).apply {
@@ -217,8 +257,4 @@ class WearActivity : Activity() {
             contentDescription = getString(action)
         }
     }
-
-    private fun Reading.clock() = String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
-
-    private fun TimerKind.label() = if (this == TimerKind.TABATA) R.string.tabata else R.string.pomodoro
 }

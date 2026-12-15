@@ -38,4 +38,11 @@
     <string name="receive_expired">Время вышло. Карты не изменились.</string>
     <string name="received_count">Получено карт: %1$d</string>
     <string name="received_empty">Список очищен</string>
+    <string name="timer_signals">Состояние таймеров</string>
+    <string name="sound">Звук</string>
+    <string name="vibration">Вибрация</string>
+    <string name="signal_enabled">Вкл.</string>
+    <string name="signal_disabled">Выкл.</string>
+    <string name="timer_unavailable">Таймер на паузе. Откройте приложение и нажмите «Продолжить».</string>
+    <string name="timer_inexact">Для точного сигнала разрешите «Будильники и напоминания» в настройках.</string>
 </resources>

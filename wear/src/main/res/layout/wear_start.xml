@@ -4,24 +4,42 @@
     android:layout_height="match_parent"
     android:background="@drawable/wear_ring"
     android:gravity="center"
-    android:orientation="vertical"
-    android:paddingBottom="3dp">
+    android:orientation="vertical">
 
     <TextView
         android:id="@+id/title"
         style="@style/CenteredLabel"
         android:layout_width="104dp"
-        android:layout_height="22dp"
+        android:layout_height="@dimen/home_title_height"
         android:text="@string/app_name"
         android:textColor="@color/accent" />
 
     <Button
         android:id="@+id/first"
-        style="@style/MenuButton"
+        style="@style/HomeButton"
         android:text="@string/tabata" />
 
     <Button
         android:id="@+id/second"
-        style="@style/MenuButton"
+        style="@style/HomeButton"
         android:text="@string/pomodoro" />
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content">
+
+        <ImageButton
+            android:id="@+id/sound"
+            style="@style/TimerButton"
+            android:contentDescription="@string/sound"
+            android:src="@drawable/sound" />
+
+        <ImageButton
+            android:id="@+id/vibration"
+            style="@style/TimerButton"
+            android:contentDescription="@string/vibration"
+            android:src="@drawable/buzz"
+            android:layout_marginStart="@dimen/action_gap" />
+    </LinearLayout>
 </LinearLayout>

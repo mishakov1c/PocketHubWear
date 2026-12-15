@@ -9,8 +9,8 @@ android {
     defaultConfig {
         // Wear Data Layer authenticates the installed application ID and certificate.
         applicationId = "dev.mishakov.pockethub.release"
-        versionCode = 1
-        versionName = "0.1.0-beta.1"
+        versionCode = 2
+        versionName = "0.1.0-beta.2"
         minSdk = 30
         targetSdk = 36
     }
@@ -48,7 +48,13 @@ androidComponents {
     }
 }
 
+// No exported profile installer receiver or startup provider in this standalone watch application.
+configurations.configureEach {
+    exclude(group = "androidx.profileinstaller", module = "profileinstaller")
+}
+
 dependencies {
+    implementation("androidx.core:core:1.17.0")
     implementation("com.google.android.gms:play-services-wearable:20.0.1")
     implementation("com.google.zxing:core:3.5.4")
     testImplementation("junit:junit:4.13.2")

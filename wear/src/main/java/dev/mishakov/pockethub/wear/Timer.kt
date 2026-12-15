@@ -31,6 +31,11 @@ internal enum class Preset(
     }
     private val cycleMs = steps.sumOf { it.lengthMs }
 
+    val tabataLengthMs: Long get() {
+        check(kind == TimerKind.TABATA)
+        return cycleMs
+    }
+
     fun sample(activeMs: Long): Reading {
         require(activeMs >= 0L)
         var offset = if (kind == TimerKind.POMODORO) activeMs % cycleMs else activeMs
@@ -56,9 +61,9 @@ internal data class Reading(
     val seconds get() = (remainingMs + 999L) / 1_000L
     val nextTickMs get() = if (finished) null else (remainingMs - 1L) % 1_000L + 1L
 
-    // A resumed screen or a delayed frame must not replay old vibrations.
-    fun signalAfter(previous: Reading?): Boolean =
-        previous != null && phaseStartMs > previous.phaseStartMs && phaseAgeMs < 1_000L
+    // A late callback must not replay old alerts.
+    fun signalAfter(previous: Reading?, graceMs: Long = 1_000L): Boolean =
+        previous != null && phaseStartMs > previous.phaseStartMs && phaseAgeMs < graceMs
 }
 
 internal data class Session(
@@ -72,6 +77,8 @@ internal data class Session(
 
     fun read(nowMs: Long): Reading = preset.sample(activeMs(nowMs))
 
+    fun tabataLeft(nowMs: Long) = (preset.tabataLengthMs - activeMs(nowMs)).coerceAtLeast(0L)
+
     fun pause(nowMs: Long): Session =
         if (paused || read(nowMs).finished) this
         else copy(accumulatedMs = activeMs(nowMs), paused = true)
@@ -80,11 +87,52 @@ internal data class Session(
         if (paused) copy(anchorMs = nowMs, paused = false) else this
 }
 
-/** Process lifetime only. No Activity, wakelock, service or persistent data is retained. */
+internal enum class Chime { THREE, TWO, ONE, START, ZERO, CHANGE, FINISH }
+internal data class Running(val session: Session, val reading: Reading) {
+    val kind get() = session.preset.kind
+    val untilCueMs get() = when {
+        kind == TimerKind.POMODORO -> reading.remainingMs
+        reading.remainingMs > 3_000L -> reading.remainingMs - 3_000L
+        else -> checkNotNull(reading.nextTickMs)
+    }
+}
+internal data class Pulse(val running: List<Running>, val cues: Map<TimerKind, Chime>)
+
+/** Main-thread only. Rendering is read-only: only the foreground service drains the cue cursor. */
 internal class TimerBank {
     private val sessions = mutableMapOf<TimerKind, Session>()
 
+    private val previous = mutableMapOf<TimerKind, Reading>()
     operator fun get(kind: TimerKind): Session? = sessions[kind]
+
+    fun isRunning(nowMs: Long) = sessions.values.any { !it.paused && !it.read(nowMs).finished }
+
+    fun drain(nowMs: Long): Pulse {
+        val running = mutableListOf<Running>()
+        val cues = mutableMapOf<TimerKind, Chime>()
+        for ((kind, session) in sessions) {
+            if (session.paused) continue
+            val sample = session.read(nowMs)
+            if (!sample.finished) running.add(Running(session, sample))
+            val last = previous.put(kind, sample)
+            // Coalesce late callbacks to the current phase or beat, never replay a queue.
+            val newPhase = sample.phaseStartMs > (last?.phaseStartMs ?: 0L)
+            val cue = when {
+                last == null && sample.phaseStartMs == 0L && sample.phaseAgeMs < 1_000L -> Chime.START
+                kind == TimerKind.POMODORO ->
+                    if (sample.signalAfter(last, 60_000L)) Chime.CHANGE else null
+                sample.signalAfter(last, 3_000L) ->
+                    if (sample.finished) Chime.FINISH else Chime.ZERO
+                sample.finished || (sample.seconds == last?.seconds && !newPhase) -> null
+                sample.seconds == 3L -> Chime.THREE
+                sample.seconds == 2L -> Chime.TWO
+                sample.seconds == 1L -> Chime.ONE
+                else -> null
+            }
+            if (cue != null) cues[kind] = cue
+        }
+        return Pulse(running, cues)
+    }
 
     fun start(preset: Preset, nowMs: Long) {
         if (sessions[preset.kind] == null) sessions[preset.kind] = Session(preset, nowMs)
@@ -92,16 +140,20 @@ internal class TimerBank {
 
     fun toggle(kind: TimerKind, nowMs: Long, restart: Boolean) {
         val session = sessions[kind] ?: return
-        sessions[kind] = when {
+        val next = when {
             // A tap on Pause just as the last interval ends must not start another session.
             restart && session.read(nowMs).finished -> Session(session.preset, nowMs)
             restart -> session
             session.paused -> session.resume(nowMs)
             else -> session.pause(nowMs)
         }
+        if (next === session) return
+        sessions[kind] = next
+        if (restart) previous.remove(kind) else previous[kind] = next.read(nowMs)
     }
 
     fun reset(kind: TimerKind) {
+        previous.remove(kind)
         sessions.remove(kind)
     }
 }
