@@ -69,6 +69,9 @@ a install "$lab/first.apk"
 a shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 
 # Disable AOD only on this otherwise-disposable emulator; allow the ordinary display timeout.
+# Wear OS reads the separate Settings.Global key; the generic Android key is not enough.
+a shell settings put global ambient_enabled 0
+test "$(a shell settings get global ambient_enabled | tr -d '\r')" = 0
 a shell settings put secure doze_always_on 0
 a shell cmd power suppress-ambient-display phw-ci true
 a shell cmd power list-ambient-display-suppression-tokens | grep -F phw-ci
