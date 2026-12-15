@@ -150,8 +150,20 @@ jobs:
             if tap 'Allow' || tap 'Confirm' || tap 'Yes' || tap 'OK'; then sleep 2; fi
             start; sleep 2; tap 'Update fixture'; sleep 4
           fi
-          if tap 'Update' || tap 'Install'; then sleep 5; fi
+          for _ in $(seq 1 8); do
+            page || true
+            if grep -q install_confirm_question_update window.xml; then
+              A shell input swipe 227 360 227 110 480
+              sleep 1; page
+              if tap 'Update' || tap 'Install'; then break; fi
+            fi
+            sleep 2
+          done
+          sleep 8
           start; sleep 2
           A shell dumpsys package test.wear.installer | grep versionCode
-          A logcat -d -s InstallerProbe:I
+          A logcat -d -s InstallerProbe:I >results.log
+          cat results.log
+          grep -q "VERSION=2" results.log
+          grep -A1 "VERSION=2" results.log | grep -q "SENTINEL=532"
           page || true
