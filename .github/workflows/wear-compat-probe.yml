@@ -1,0 +1,130 @@
+name: Wear API36 installer compatibility
+on:
+  push:
+    branches: [test/wear-native-installer-api36]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Build synthetic packages and exercise standard Wear confirmation
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$JAVA_HOME_21_X64/bin:$PATH"
+          cd "$RUNNER_TEMP"
+          test -c /dev/kvm
+          # Runner-only emulator acceleration, no Android security setting changes.
+          sudo chmod a+rw /dev/kvm
+          image='system-images;android-36;android-wear-signed;x86_64'
+          sdkmanager "$image"
+          echo no | avdmanager create avd -n native_install_test -k "$image" -d wearos_large_round
+          emulator -avd native_install_test -port 5556 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >emu.log 2>&1 &
+          trap 'tail -60 emu.log' EXIT
+          T="$ANDROID_HOME/build-tools/36.0.0"
+          P="$ANDROID_HOME/platforms/android-37.0/android.jar"
+          keytool -genkeypair -alias lab -keystore lab.p12 -storepass testonly -dname CN=LocalTest -keyalg RSA -validity 3
+          mkdir assets classes dex
+          cat > Probe.java <<'EOF'
+          package test.wear.installer;
+          import android.app.*;
+          import android.content.*;
+          import android.content.pm.*;
+          import android.net.Uri;
+          import android.os.*;
+          import android.provider.Settings;
+          import android.widget.*;
+          import android.util.Log;
+          import java.io.*;
+          public final class Probe extends Activity {
+            static final String ACTION="test.wear.installer.result";
+            void launch() throws Exception {
+              PackageInstaller pi=getPackageManager().getPackageInstaller();
+              PackageInstaller.SessionParams p=new PackageInstaller.SessionParams(1);
+              p.setAppPackageName(getPackageName()); p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+              int id=pi.createSession(p);
+              registerReceiver(new BroadcastReceiver() {
+                @Override public void onReceive(Context c,Intent i) {
+                  int status=i.getIntExtra(PackageInstaller.EXTRA_STATUS,99);
+                  Log.i("InstallerProbe","STATUS="+status+" "+i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                  if(status==-1) {
+                    try {startActivity(i.getParcelableExtra(Intent.EXTRA_INTENT,Intent.class));}
+                    catch(Exception e){Log.i("InstallerProbe","No confirmation activity",e);}
+                  }
+                }
+              },new IntentFilter(ACTION),Context.RECEIVER_NOT_EXPORTED);
+              try(PackageInstaller.Session s=pi.openSession(id);
+                  InputStream input=getAssets().open("next.apk")) {
+                try(OutputStream f=s.openWrite("base.apk",0,-1)){input.transferTo(f);s.fsync(f);}
+                s.commit(PendingIntent.getBroadcast(this,0,new Intent(ACTION).setPackage(getPackageName()),PendingIntent.FLAG_MUTABLE).getIntentSender());
+              }
+            }
+            @Override protected void onResume(){
+              super.onResume();
+              try {
+                int code=(int)getPackageManager().getPackageInfo(getPackageName(),0).getLongVersionCode();
+                Log.i("InstallerProbe","VERSION="+code+" ALLOWED="+getPackageManager().canRequestPackageInstalls());
+                Button b=new Button(this);b.setText(code==2?"Updated":"Update fixture");setContentView(b);
+                b.setOnClickListener(v->{try {
+                  if(getPackageManager().canRequestPackageInstalls())launch();
+                  else startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));
+                }catch(Exception e){Log.i("InstallerProbe","FAILED",e);}});
+              }catch(Exception e){Log.i("InstallerProbe","INIT FAILED",e);}
+            }
+          }
+          EOF
+          javac -source 8 -target 8 -cp "$P" -d classes Probe.java
+          "$T/d8" --min-api 36 --lib "$P" --output dex $(find classes -name '*.class')
+          build() {
+            local v="$1"
+            cat > AndroidManifest.xml <<EOF
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.wear.installer" android:versionCode="$v" android:versionName="$v.0">
+          <uses-sdk android:minSdkVersion="36" android:targetSdkVersion="36"/>
+          <uses-feature android:name="android.hardware.type.watch" android:required="true"/>
+          <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+          <application android:label="Installer test fixture"><activity android:name=".Probe" android:exported="true"/></application>
+          </manifest>
+          EOF
+            "$T/aapt2" link -I "$P" --manifest AndroidManifest.xml -A assets -o "unsigned-$v.apk"
+            (cd dex && zip -q "../unsigned-$v.apk" classes.dex)
+            "$T/zipalign" -f 4 "unsigned-$v.apk" "aligned-$v.apk"
+            "$T/apksigner" sign --ks lab.p12 --ks-pass pass:testonly --out "$v.apk" "aligned-$v.apk"
+          }
+          build 2
+          cp 2.apk assets/next.apk
+          build 1
+          A() { adb -s emulator-5556 "$@"; }
+          timeout 180 adb -s emulator-5556 wait-for-device
+          for i in $(seq 1 90); do [[ "$(A shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 2; done
+          A shell getprop ro.build.version.sdk
+          A shell input keyevent KEYCODE_WAKEUP
+          A shell wm dismiss-keyguard
+          A install 1.apk
+          start() { A shell am start -W -n test.wear.installer/.Probe; }
+          page() {
+            A shell uiautomator dump /sdcard/window.xml >/dev/null || return
+            A shell cat /sdcard/window.xml >window.xml
+            python -c 'import xml.etree.ElementTree as E;print([(n.get("text"),n.get("resource-id")) for n in E.parse("window.xml").iter("node")])'
+          }
+          tap() {
+            page
+            read -r x y < <(python - "$1" <<'PY'
+          import re,sys,xml.etree.ElementTree as E
+          for n in E.parse("window.xml").iter("node"):
+              if (n.get("text") or "").strip().lower()==sys.argv[1].lower():
+                  a,b,c,d=map(int,re.findall(r"\d+",n.get("bounds"))); print((a+c)//2,(b+d)//2);break
+          PY
+            ) || return 1
+            A shell input tap "$x" "$y"
+          }
+          start
+          tap 'Update fixture'
+          sleep 3
+          page
+          if tap 'Allow from this source'; then A shell input keyevent KEYCODE_BACK; sleep 2; tap 'Update fixture'; sleep 4; fi
+          if tap 'Update' || tap 'Install'; then sleep 5; fi
+          A shell dumpsys package test.wear.installer | grep versionCode
+          A logcat -d -s InstallerProbe:I
+          page || true
