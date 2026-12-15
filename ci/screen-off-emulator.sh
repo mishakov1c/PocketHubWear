@@ -70,6 +70,8 @@ a shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 
 # Disable AOD only on this otherwise-disposable emulator; allow the ordinary display timeout.
 a shell settings put secure doze_always_on 0
+a shell cmd power suppress-ambient-display phw-ci true
+a shell cmd power list-ambient-display-suppression-tokens | grep -F phw-ci
 a shell settings put system screen_off_timeout 15000
 a shell svc power stayon false
 sleep 18
@@ -95,19 +97,28 @@ launch_tap() {
   return 1
 }
 panel_off() {
-  for i in $(seq 1 18); do
-    if a shell dumpsys power | grep -Eq 'Display Power: state=OFF'; then
-      a shell dumpsys power | grep -E 'Display Power|mWakefulness='
+  local snapshot="${RUNNER_TEMP}/wear-display-state.txt"
+  for i in $(seq 1 22); do
+    a shell dumpsys display >"$snapshot"
+    if awk '
+      /^[[:space:]]*Display [[:digit:]]+:[[:space:]]*$/ { primary=($0 ~ /Display 0:/) }
+      primary && /mBaseDisplayInfo=/ && /, state OFF, committedState OFF[,}]/ { print; off=1 }
+      END { exit !off }
+      ' "$snapshot"; then
+      a shell dumpsys power | grep -E 'mWakefulness=|mDozeScreenStateOverrideFromDreamManager'
       return
     fi
+    # Give the 15-second normal timeout its chance first. Then emulate the user's sleep key.
+    if [[ "$i" == 17 ]]; then a shell input keyevent KEYCODE_SLEEP; fi
     sleep 1
   done
-  a shell dumpsys power
+  grep -E 'mBaseDisplayInfo=|mOverrideDisplayInfo=|mState=|mCommittedState=' "$snapshot" || true
   return 1
 }
+
 logs() { a logcat -d -s PHWTimerLab:I; }
 wake() { a shell dumpsys deviceidle unforce; a shell dumpsys battery reset; a shell input keyevent KEYCODE_WAKEUP; }
-trap 'wake || true; kill "$emulator_pid" 2>/dev/null || true; tail -20 "$bootlog"' EXIT
+trap 'wake || true; a shell cmd power suppress-ambient-display phw-ci false || true; kill "$emulator_pid" 2>/dev/null || true; tail -20 "$bootlog"' EXIT
 
 a logcat -c
 launch_tap second # Home -> Pomodoro

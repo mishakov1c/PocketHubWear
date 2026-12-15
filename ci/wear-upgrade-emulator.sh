@@ -40,9 +40,20 @@ keytool -genkeypair -alias synthetic -keystore "$lab/fixture.p12" -storepass dis
 
 build() {
   local apk="$1"
-  "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" :wear:assembleRelease \
-    -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \
-    --no-daemon --console=plain --max-workers=3
+  local gradle="$RUNNER_TEMP/gradle-9.6.1/bin/gradle" output
+  local args=(:wear:assembleRelease -Pandroid.builder.sdkDownload=false
+    -Pkotlin.compiler.execution.strategy=in-process --no-daemon --console=plain --max-workers=3)
+  output="$(mktemp "$RUNNER_TEMP/wear-upgrade-gradle.XXXXXX")"
+  if ! "$gradle" "${args[@]}" 2>&1 | tee "$output"; then
+    # The first lab runner got an upstream 429 before dependency resolution could complete.
+    # Retry only a diagnosed Maven throttle, not build, installation, or acceptance failures.
+    if grep -Fq 'Received status code 429' "$output" && grep -Fq 'repo.maven.apache.org/maven2/' "$output"; then
+      sleep 20
+      "$gradle" "${args[@]}"
+    else
+      return 1
+    fi
+  fi
   "$tools/apksigner" sign --ks "$lab/fixture.p12" --ks-pass pass:discarded-fixture \
     --out "$apk" wear/build/outputs/apk/release/wear-release-unsigned.apk
   "$tools/apksigner" verify "$apk"
