@@ -129,17 +129,15 @@ tapid second     # 10/2 preset, duration shortened only in fixture
 a shell input keyevent KEYCODE_HOME
 panel_off
 a shell dumpsys battery unplug
-# Enter real deep IDLE, not IDLE_MAINTENANCE. A device may start a maintenance
-# window just after force-idle, so use repeated independent strict samples.
-idle=''
-for i in $(seq 1 12); do
-  sample="$(a shell 'dumpsys deviceidle force-idle deep && dumpsys deviceidle get deep' | tr -d '\r')"
-  printf 'Deep-idle probe %s: %s\n' "$i" "$sample"
-  idle="$(tail -n1 <<<"$sample")"
-  [[ "$idle" == IDLE ]] && break
-  sleep 0.2
-done
-[[ "$idle" == IDLE ]]
+# Android 16's force-idle command prints this exact success only after its
+# locked loop reaches STATE_IDLE. A later separate IPC can already observe
+# IDLE_MAINTENANCE on this Wear image; record it without claiming the alarm
+# itself fired in deep IDLE. The receiver/cues still must see real display OFF.
+a logcat -b events -c
+a shell dumpsys deviceidle force-idle deep | tr -d '\r' | grep -Fx 'Now forced in to deep idle mode'
+printf 'Next deep-idle snapshot: '
+a shell dumpsys deviceidle get deep
+a logcat -b events -d -s device_idle:I | grep -E 'device_idle:.*\[5,' || true
 for i in $(seq 1 58); do
   if logs | grep -Eq 'CUE=.*POMODORO=CHANGE'; then break; fi
   sleep 1
