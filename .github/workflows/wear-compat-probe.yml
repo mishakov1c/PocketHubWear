@@ -19,11 +19,19 @@ jobs:
           test -c /dev/kvm
           # Runner-only emulator acceleration, no Android security setting changes.
           sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-home"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           image='system-images;android-36;android-wear-signed;x86_64'
           sdkmanager "emulator" "platform-tools" "$image"
-          echo no | avdmanager create avd -n native_install_test -k "$image" -d wearos_large_round
+          echo no | avdmanager create avd -n native_install_test -k "$image" -d wearos_large_round -p "$ANDROID_AVD_HOME/native_install_test.avd"
+          ls -la "$ANDROID_AVD_HOME"
+          emulator -list-avds | grep -Fx native_install_test
+          adb start-server
           emulator -avd native_install_test -port 5556 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >emu.log 2>&1 &
+          emu_pid=$!
           trap 'tail -60 emu.log' EXIT
+          sleep 2; kill -0 "$emu_pid"
           T="$ANDROID_HOME/build-tools/36.0.0"
           P="$ANDROID_HOME/platforms/android-37.0/android.jar"
           keytool -genkeypair -alias lab -keystore lab.p12 -storepass testonly -dname CN=LocalTest -keyalg RSA -validity 3
