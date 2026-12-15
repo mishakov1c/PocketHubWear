@@ -3,6 +3,9 @@
 set -euo pipefail
 export JAVA_HOME="$JAVA_HOME_21_X64"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/wear-upgrade-avds"
+export ANDROID_USER_HOME="$RUNNER_TEMP/wear-upgrade-android-user"
+mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 image='system-images;android-36;android-wear-signed;x86_64'
 lab="$RUNNER_TEMP/pockethubwear-upgrade-fixture"
@@ -15,10 +18,15 @@ test -c /dev/kvm
 # This permission affects only the runner's virtual CPU accelerator, not the watch.
 sudo chmod a+rw /dev/kvm
 sdkmanager "emulator" "platform-tools" "$image"
-echo no | avdmanager create avd -n phw_lifecycle_lab -k "$image" -d wearos_large_round
+echo no | avdmanager create avd -n phw_lifecycle_lab -k "$image" -d wearos_large_round -p "$ANDROID_AVD_HOME/phw_lifecycle_lab.avd"
+test -r "$ANDROID_AVD_HOME/phw_lifecycle_lab.ini"
+emulator -list-avds | grep -Fx phw_lifecycle_lab
+adb start-server
 emulator -avd phw_lifecycle_lab -port 5556 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >"$bootlog" 2>&1 &
 emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true; tail -35 "$bootlog"' EXIT
+sleep 5
+kill -0 "$emulator_pid"
 
 python3 ci/wear-upgrade-fixtures.py "$lab"
 cd "$RUNNER_TEMP"
