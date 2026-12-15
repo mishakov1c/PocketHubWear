@@ -128,10 +128,18 @@ jobs:
             ) || return 1
             A shell input tap "$x" "$y"
           }
-          start
-          tap 'Update fixture'
+          sleep 15
+          opened=no
+          for _ in $(seq 1 10); do
+            start
+            if tap 'Update fixture'; then opened=yes; break; fi
+            sleep 4
+          done
+          test "$opened" = yes
           sleep 3
           page
+          A logcat -d -s InstallerProbe:I
+          A shell cmd package resolve-activity --brief -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:test.wear.installer || true
           if tap 'Allow from this source'; then A shell input keyevent KEYCODE_BACK; sleep 2; tap 'Update fixture'; sleep 4; fi
           if tap 'Update' || tap 'Install'; then sleep 5; fi
           A shell dumpsys package test.wear.installer | grep versionCode
