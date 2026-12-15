@@ -140,7 +140,11 @@ jobs:
           page
           A logcat -d -s InstallerProbe:I
           A shell cmd package resolve-activity --brief -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:test.wear.installer || true
-          if tap 'Allow from this source'; then A shell input keyevent KEYCODE_BACK; sleep 2; tap 'Update fixture'; sleep 4; fi
+          if tap 'Install unknown apps' || tap 'Allow from this source'; then
+            sleep 3; page
+            if tap 'Installer test fixture'; then sleep 2; tap 'Allow from this source' || true; fi
+            start; sleep 2; tap 'Update fixture'; sleep 4
+          fi
           if tap 'Update' || tap 'Install'; then sleep 5; fi
           A shell dumpsys package test.wear.installer | grep versionCode
           A logcat -d -s InstallerProbe:I
