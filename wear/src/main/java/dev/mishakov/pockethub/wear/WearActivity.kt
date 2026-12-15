@@ -72,6 +72,11 @@ class WearActivity : Activity() {
         render()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) wallet.focusLost()
+    }
+
     override fun onPause() {
         visible = false
         handler.removeCallbacks(tick)
@@ -92,7 +97,14 @@ class WearActivity : Activity() {
                 wallet.homeShown()
                 requireViewById<Button>(R.id.first).setOnClickListener { show(TimerKind.TABATA) }
                 requireViewById<Button>(R.id.second).setOnClickListener { show(TimerKind.POMODORO) }
-                requireViewById<Button>(R.id.wallet).setOnClickListener { wallet.open() }
+                requireViewById<Button>(R.id.wallet).apply {
+                    setOnClickListener { wallet.open() }
+                    setOnLongClickListener {
+                        wallet.open()
+                        wallet.receive()
+                        true
+                    }
+                }
             }
             timers[kind] == null -> {
                 setContentView(R.layout.wear_start)

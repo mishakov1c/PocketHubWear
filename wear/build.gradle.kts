@@ -7,8 +7,10 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        // Match the existing phone debug application ID. No production variant yet.
-        applicationId = "dev.mishakov.pockethub.release.dev"
+        // Wear Data Layer authenticates the installed application ID and certificate.
+        applicationId = "dev.mishakov.pockethub.release"
+        versionCode = 1
+        versionName = "0.1.0-beta.1"
         minSdk = 30
         targetSdk = 36
     }
@@ -27,17 +29,27 @@ android {
 
     buildTypes {
         getByName("debug") {
-            // Assemble only. Do not generate or reuse signing keys for the scaffold.
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            signingConfig = null
+        }
+        getByName("release") {
+            // Any trusted signing step is external and receives only the verified APK.
+            isDebuggable = false
             signingConfig = null
         }
     }
 }
 
+// Run the same regression suite on the actual release variant, not only the debug app ID.
 androidComponents {
-    beforeVariants(selector().withBuildType("release")) { it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        variant.hostTests.getValue(com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE).enable = true
+    }
 }
 
 dependencies {
+    implementation("com.google.android.gms:play-services-wearable:20.0.1")
     implementation("com.google.zxing:core:3.5.4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")

@@ -4,7 +4,7 @@
     <string name="tabata">Tabata</string>
     <string name="pomodoro">Pomodoro</string>
     <string name="wallet">Wallet</string>
-    <string name="wallet_empty">Favorites not available yet.</string>
+    <string name="wallet_empty">Get cards</string>
     <string name="tabata_8">8 × 20/10 s</string>
     <string name="tabata_4">4 × 20/10 s</string>
     <string name="pomodoro_25">25/5/15 min</string>
@@ -27,4 +27,16 @@
     <string name="wallet_preparing">Preparing code…</string>
     <string name="wallet_unavailable">Show this code on your phone.</string>
     <string name="wallet_dismiss">Card code. Tap to return to the list.</string>
+    <string name="phone">a nearby phone</string>
+    <string name="wallet_receive">Update cards from phone</string>
+    <string name="receive_looking">Looking for a paired phone…</string>
+    <string name="receive_opening">Preparing to receive…</string>
+    <string name="receive_consent">Phone: %1$s\n\nReplace all cards with its favorites? Google may relay the codes via its servers. Cards stay in memory only until the app closes.</string>
+    <string name="receive_allow">Allow for 2 min</string>
+    <string name="receive_retry">Try again</string>
+    <string name="receive_waiting">Ready for 2 min. On your phone open PocketHub → Wallet and send your favorites.</string>
+    <string name="receive_unavailable">One paired phone must be nearby. Check the connection and Google Play services.</string>
+    <string name="receive_expired">Time expired. Cards unchanged.</string>
+    <string name="received_count">Cards received: %1$d</string>
+    <string name="received_empty">List cleared</string>
 </resources>

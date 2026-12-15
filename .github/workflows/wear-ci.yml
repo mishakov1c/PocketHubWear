@@ -1,16 +1,16 @@
-name: Check Wear debug
+name: Check Wear beta
 
 on:
   push:
     branches:
-      - feature/wear-wallet-display
+      - feature/wear-beta-1
 
 permissions:
   contents: read
 
 jobs:
   check:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-wallet-display'
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-beta-1'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Test, lint and assemble unsigned APK
+      - name: Test, lint and assemble unsigned debug and release APKs
         shell: bash
         run: |
           set -euo pipefail
@@ -36,46 +36,20 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" \
             :wear:testDebugUnitTest :wear:assembleDebug :wear:lintDebug \
+            :wear:testReleaseUnitTest :wear:assembleRelease :wear:lintRelease \
             -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \
             --no-daemon --console=plain --max-workers=3
 
-      - name: Verify tests, manifest and absence of signing
-        shell: bash
-        run: |
-          set -euo pipefail
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          apk=wear/build/outputs/apk/debug/wear-debug-unsigned.apk
-          test -s "$apk"
-          "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml >"$RUNNER_TEMP/manifest.txt"
-          if "$tools/apksigner" verify "$apk" >"$RUNNER_TEMP/signature.txt" 2>&1; then
-            echo 'Unexpectedly signed APK'
-            exit 1
-          fi
-          grep -Fq 'Missing META-INF/MANIFEST.MF' "$RUNNER_TEMP/signature.txt"
-          python3 - <<'PY'
-          import os, re
-          from pathlib import Path
-          from xml.etree import ElementTree as ET
+      - name: Check both test reports, manifests, alignment and absence of signing
+        run: python3 ci/verify-beta.py
 
-          report = Path('wear/build/test-results/testDebugUnitTest')
-          suites = [ET.parse(f).getroot() for f in report.glob('TEST-*.xml')]
-          required = {'FavoritesInboxTest', 'TimerTest', 'WalletScreensTest', 'WalletSymbolTest', 'WearActivityTest'}
-          assert required <= {s.get('name').split('.')[-1] for s in suites}
-          assert all(int(s.get(k)) == 0 for s in suites for k in ('skipped', 'errors', 'failures'))
-          count = sum(int(s.get('tests')) for s in suites)
-          assert count >= 52
-          print(f'{count} tests passed, none skipped')
-          manifest = (Path(os.environ['RUNNER_TEMP']) / 'manifest.txt').read_text()
-          assert 'package="dev.mishakov.pockethub.release.dev"' in manifest
-          assert 'android.hardware.type.watch' in manifest and 'com.google.android.wearable.standalone' in manifest
-          assert manifest.count('E: activity ') == 1
-          assert re.search(r':minSdkVersion\(.*?\)=30', manifest)
-          assert re.search(r':targetSdkVersion\(.*?\)=36', manifest)
-          assert re.search(r':debuggable\(.*?\)=true', manifest)
-          assert re.search(r'android.hardware.type.watch[\s\S]*?:required\(.*?\)=true', manifest)
-          assert re.search(r'com.google.android.wearable.standalone[\s\S]*?:value\(.*?\)=true', manifest)
-          assert re.search(r':allowBackup\(.*?\)=false', manifest)
-          assert not re.search(r'E: (provider|receiver|service|permission|uses-permission)', manifest)
-          print('Unsigned watch-only debug; no app permissions, providers, receivers or services')
-          PY
-          sha256sum "$apk"
+      # Only the checked release APK can be an input to a separate, trusted signing step.
+      # No keys, signing permissions, debug artifact, tag or publication in this workflow.
+      - name: Keep the unsigned release candidate for independent verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: PocketHubWear-0.1.0-beta.1-unsigned
+          path: wear/build/outputs/apk/release/wear-release-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

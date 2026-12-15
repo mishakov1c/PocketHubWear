@@ -3,7 +3,7 @@
     <string name="tabata">Табата</string>
     <string name="pomodoro">Помодоро</string>
     <string name="wallet">Кошелек</string>
-    <string name="wallet_empty">Избранное ещё недоступно.</string>
+    <string name="wallet_empty">Получить карты</string>
     <string name="tabata_8">8 × 20/10 с</string>
     <string name="tabata_4">4 × 20/10 с</string>
     <string name="pomodoro_25">25/5/15 мин</string>
@@ -26,4 +26,16 @@
     <string name="wallet_preparing">Готовим код…</string>
     <string name="wallet_unavailable">Покажи код с телефона.</string>
     <string name="wallet_dismiss">Код карты. Нажми, чтобы вернуться к списку.</string>
+    <string name="phone">телефон рядом</string>
+    <string name="wallet_receive">Обновить карты с телефона</string>
+    <string name="receive_looking">Ищем связанный телефон…</string>
+    <string name="receive_opening">Готовим приём…</string>
+    <string name="receive_consent">Телефон: %1$s\n\nЗаменить все карты его избранным? Коды могут пройти через серверы Google. Карты хранятся в памяти до закрытия приложения.</string>
+    <string name="receive_allow">Разрешить на 2 мин</string>
+    <string name="receive_retry">Повторить</string>
+    <string name="receive_waiting">Приём открыт на 2 мин. На телефоне открой PocketHub → Кошелек и отправь избранное.</string>
+    <string name="receive_unavailable">Нужен один связанный телефон рядом. Проверь связь и сервисы Google Play.</string>
+    <string name="receive_expired">Время вышло. Карты не изменились.</string>
+    <string name="received_count">Получено карт: %1$d</string>
+    <string name="received_empty">Список очищен</string>
 </resources>

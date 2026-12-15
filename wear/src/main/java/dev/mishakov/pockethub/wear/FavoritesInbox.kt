@@ -27,7 +27,10 @@ internal class FavoritesInbox {
     private var cards: List<Favorite> = emptyList()
 
     @Synchronized
-    fun accept(snapshot: ByteArray): Boolean {
+    fun currentRevision(): Long = revision
+
+    @Synchronized
+    fun accept(snapshot: ByteArray, expectedRevision: Long? = null): Boolean {
         if (snapshot.size !in 1..65_536) return false
         try {
             val text = snapshot.decodeToString(throwOnInvalidSequence = true)
@@ -55,6 +58,7 @@ internal class FavoritesInbox {
                 require(json.peek() == JsonToken.END_DOCUMENT)
             }
             if (version != 1L || nextRevision <= revision) return false
+            if (expectedRevision != null && nextRevision != expectedRevision) return false
             // Replace, do not merge. A valid newer empty array removes all local cards.
             cards = incoming
             revision = nextRevision
