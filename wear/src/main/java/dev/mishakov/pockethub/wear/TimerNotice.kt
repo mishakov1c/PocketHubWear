@@ -6,7 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
 import java.util.Locale
 
 internal fun TimerKind.label() = if (this == TimerKind.TABATA) R.string.tabata else R.string.pomodoro
@@ -56,14 +59,27 @@ internal class TimerNotice(private val app: Context) {
             .setSilent(true)
     }
 
-    fun running(item: Running): Notification {
+    fun running(item: Running, sampledAt: Long): Notification {
         val label = app.getString(item.reading.phase.label())
+        val end = sampledAt + item.reading.remainingMs
         val notification = builder(item.kind, label)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
-            .setWhen(System.currentTimeMillis() + item.reading.remainingMs)
+            .setWhen(System.currentTimeMillis() + (end - SystemClock.elapsedRealtime()))
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
+        // System surfaces count down against elapsedRealtime, even when our view is asleep.
+        // The user, never the service, opens this intent. No fullscreen or wake-screen intent.
+        OngoingActivity.Builder(app, ID, notification)
+            .setStaticIcon(R.drawable.timer_status)
+            .setTouchIntent(open(app, item.kind))
+            .setTitle(app.getString(item.kind.label()))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setStatus(Status.Builder()
+                .addTemplate("$label · #left#")
+                .addPart("left", Status.TimerPart(end))
+                .build())
+            .build().apply(app)
         return notification.build()
     }
 
@@ -74,6 +90,6 @@ internal class TimerNotice(private val app: Context) {
             return
         }
         val text = app.getString(R.string.paused) + " · " + session.read(now).clock()
-        manager.notify(id, builder(kind, text).setShowWhen(false).setAutoCancel(true).build())
+        manager.notify(id, builder(kind, text).setShowWhen(false).build())
     }
 }

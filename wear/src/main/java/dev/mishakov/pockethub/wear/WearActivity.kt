@@ -13,6 +13,11 @@ import android.os.SystemClock
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
+import androidx.lifecycle.Lifecycle
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class WearActivity : Activity() {
     private companion object {
@@ -27,6 +32,8 @@ class WearActivity : Activity() {
     private var mode: TimerKind? = null
     internal val wallet = WalletScreens(this)
     private var visible = false
+    private var dim: Dim? = null
+    private val ambient = TimerAmbient(this, ::updateAmbient)
     private val previous = mutableMapOf<TimerKind, Reading>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +86,7 @@ class WearActivity : Activity() {
     override fun onResume() {
         super.onResume()
         visible = true
+        ambient.moveTo(Lifecycle.State.RESUMED)
         wallet.onResume()
         previous.clear()
         render()
@@ -92,16 +100,25 @@ class WearActivity : Activity() {
     override fun onPause() {
         visible = false
         handler.removeCallbacks(tick)
+        ambient.moveTo(Lifecycle.State.STARTED)
         wallet.onPause()
         super.onPause()
     }
 
+    override fun onStop() {
+        ambient.moveTo(Lifecycle.State.CREATED)
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        ambient.follow(false)
         wallet.destroy()
         super.onDestroy()
     }
 
     private fun show(kind: TimerKind?) {
+        ambient.follow(false)
+        dim = null
         mode = kind
         when {
             kind == null -> {
@@ -211,7 +228,11 @@ class WearActivity : Activity() {
             if (session != null && sample != null) {
                 previous[kind] = sample
                 if (!session.paused) sample.nextTickMs?.let { delay = minOf(delay, it) }
-                if (kind == mode) paintTimer(session, sample)
+                if (kind == mode) {
+                    ambient.follow(!sample.finished)
+                    if (sample.finished) dim = null
+                    paintTimer(session, sample, now)
+                }
             }
             if (mode == null && !wallet.active) {
                 val id = if (kind == TimerKind.TABATA) R.id.first else R.id.second
@@ -226,14 +247,39 @@ class WearActivity : Activity() {
                     if (suffix == null) name else getString(R.string.overview, name, suffix)
             }
         }
-        if (!visible) return
+        if (!visible || dim != null) return
         if (delay != Long.MAX_VALUE) handler.postAtTime(tick, sampledAt + delay)
     }
 
-    private fun paintTimer(session: Session, sample: Reading) {
+    internal fun updateAmbient(state: Dim?) {
+        if (mode?.let { timers[it] } == null) return
+        dim = state
+        render()
+    }
+
+    private fun paintTimer(session: Session, sample: Reading, now: Long) {
+        val face = requireViewById<TimerFace>(R.id.timer_face)
+        val wall = System.currentTimeMillis()
+        face.dim(dim, wall / 60_000L)
+        if (dim != null) {
+            // Updates are only guaranteed roughly once per minute. Show a target time,
+            // never a frozen running countdown or an already obsolete Tabata round.
+            val tabata = session.preset.kind == TimerKind.TABATA
+            requireViewById<TextView>(R.id.phase).setText(when {
+                session.paused -> R.string.paused
+                tabata -> R.string.finish_at
+                else -> R.string.phase_until
+            })
+            val left = if (tabata) session.tabataLeft(now) else sample.remainingMs
+            requireViewById<TextView>(R.id.clock).text = if (session.paused) sample.clock()
+                else Instant.ofEpochMilli(wall + left).atZone(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT))
+            requireViewById<TextView>(R.id.round).text = ""
+            return
+        }
         val phaseName = getString(sample.phase.label())
         val color = getColor(if (session.preset.kind == TimerKind.TABATA) R.color.tabata else R.color.pomodoro)
-        requireViewById<TimerFace>(R.id.timer_face).display(sample, color)
+        face.display(sample, color)
         requireViewById<TextView>(R.id.phase).apply {
             text = if (session.paused) getString(R.string.paused) else phaseName
             setTextColor(color)

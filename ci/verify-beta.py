@@ -11,7 +11,7 @@ TOOLS = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0"
 REQUIRED = {
     "FavoritesInboxTest", "TimerTest", "WalletScreensTest",
     "WalletSymbolTest", "WearActivityTest", "WalletReceiverTest",
-    "CuePlanTest", "TimerServiceTest",
+    "CuePlanTest", "TimerServiceTest", "TimerPresenceTest",
 }
 
 
@@ -28,7 +28,7 @@ def verify_tests(variant):
     require(all(int(s.get(k)) == 0 for s in suites for k in ("skipped", "errors", "failures")),
             f"{variant}: some tests did not pass")
     count = sum(int(s.get("tests")) for s in suites)
-    require(count >= 82, f"{variant}: insufficient test coverage: {count}")
+    require(count >= 97, f"{variant}: insufficient test coverage: {count}")
     print(f"{variant}: {count} tests passed, none skipped")
 
 
@@ -72,6 +72,10 @@ def verify_apk(variant):
     require(names == expected and len(uses) == len(expected), f"{variant}: permission set {names}")
     old_alarm = next(s for s in uses if "SCHEDULE_EXACT_ALARM" in s)
     require(re.search(r":maxSdkVersion\(.*?\)=32\b", old_alarm), f"{variant}: exact alarm SDK split")
+    shared = [s for s in sections if s.startswith("uses-library ")]
+    require(any('="com.google.android.wearable"' in s for s in shared) and
+            all(re.search(r":required\(.*?\)=false\b", s) for s in shared),
+            f"{variant}: missing or required ambient library")
     services = [s for s in sections if s.startswith("service ")]
     require(len(services) == 1 and '="dev.mishakov.pockethub.wear.TimerService"' in services[0]
             and re.search(r":exported\(.*?\)=false\b", services[0])

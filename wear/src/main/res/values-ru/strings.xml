@@ -45,4 +45,6 @@
     <string name="signal_disabled">Выкл.</string>
     <string name="timer_unavailable">Таймер на паузе. Откройте приложение и нажмите «Продолжить».</string>
     <string name="timer_inexact">Для точного сигнала разрешите «Будильники и напоминания» в настройках.</string>
+    <string name="phase_until">Этап до</string>
+    <string name="finish_at">Финиш в</string>
 </resources>

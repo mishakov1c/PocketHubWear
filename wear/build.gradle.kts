@@ -55,6 +55,8 @@ configurations.configureEach {
 
 dependencies {
     implementation("androidx.core:core:1.17.0")
+    implementation("androidx.wear:wear:1.4.0")
+    implementation("androidx.wear:wear-ongoing:1.1.1")
     implementation("com.google.android.gms:play-services-wearable:20.0.1")
     implementation("com.google.zxing:core:3.5.4")
     testImplementation("junit:junit:4.13.2")

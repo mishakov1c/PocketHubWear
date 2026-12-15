@@ -2,11 +2,13 @@ package dev.mishakov.pockethub.wear
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import kotlin.math.roundToInt
 
 /** One geometry for both timers. Text and controls share the inner circle, not its bounding square. */
@@ -23,6 +25,31 @@ internal class TimerFace(context: Context, attrs: AttributeSet) : ViewGroup(cont
 
     init {
         setWillNotDraw(false)
+    }
+
+    private var dimmed = false
+
+    fun dim(details: Dim?, minute: Long) {
+        if (details == null && !dimmed) return
+        dimmed = details != null
+        requireViewById<View>(R.id.actions).visibility = if (dimmed) INVISIBLE else VISIBLE
+        // Move only during the minute updates; keep the display black and avoid static arcs.
+        val shift = if (details?.burnIn == true) 2f * resources.displayMetrics.density else 0f
+        val x = if (shift == 0f || minute % 2L == 0L) shift else -shift
+        val y = if (shift == 0f || minute % 4L < 2L) shift else -shift
+        for (id in intArrayOf(R.id.title, R.id.phase, R.id.clock, R.id.round)) {
+            val text = requireViewById<TextView>(id)
+            text.translationX = x
+            text.translationY = y
+            text.paint.isAntiAlias = details?.lowBit != true
+            text.setTextColor(when {
+                details?.lowBit == true -> Color.WHITE
+                dimmed || id == R.id.round -> context.getColor(R.color.neutral)
+                else -> Color.WHITE
+            })
+            text.invalidate()
+        }
+        invalidate()
     }
 
     fun display(sample: Reading, color: Int) {
@@ -78,6 +105,7 @@ internal class TimerFace(context: Context, attrs: AttributeSet) : ViewGroup(cont
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (dimmed) return
         paint.color = track
         canvas.drawOval(arc, paint)
         if (sweep > 0f) {

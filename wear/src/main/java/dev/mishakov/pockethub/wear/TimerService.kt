@@ -107,7 +107,7 @@ class TimerService : Service() {
             val next = current.session to current.reading.phaseStartMs
             if (showing != next) {
                 try {
-                    startForeground(TimerNotice.ID, notices.running(current))
+                    startForeground(TimerNotice.ID, notices.running(current, now))
                     showing = next
                 } catch (_: IllegalStateException) {
                     pauseOnFailure(this)
@@ -122,6 +122,7 @@ class TimerService : Service() {
         alerts.play(pulse.cues)
         if (current == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
+            showing = null
             stopSelf()
         } else {
             handler.postAtTime(step, sampledAt + pulse.running.minOf { it.untilCueMs })
@@ -174,6 +175,7 @@ class TimerService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(step)
+        if (showing != null) stopForeground(STOP_FOREGROUND_REMOVE)
         unregisterReceiver(timeChange)
         cancelPomodoro()
         holdTabata(null, SystemClock.elapsedRealtime())

@@ -46,4 +46,6 @@
     <string name="signal_disabled">Off</string>
     <string name="timer_unavailable">Timer paused. Reopen the app and tap Resume.</string>
     <string name="timer_inexact">Allow Alarms and reminders in Settings for precise background alerts.</string>
+    <string name="phase_until">Phase ends at</string>
+    <string name="finish_at">Finish at</string>
 </resources>
