@@ -30,7 +30,7 @@
     <string name="wallet_receive">Обновить карты с телефона</string>
     <string name="receive_looking">Ищем связанный телефон…</string>
     <string name="receive_opening">Готовим приём…</string>
-    <string name="receive_consent">Телефон: %1$s\n\nЗаменить все карты его избранным? Коды могут пройти через серверы Google. Карты хранятся в памяти до закрытия приложения.</string>
+    <string name="receive_consent">Телефон: %1$s\n\nЗаменить все карты его избранным? Коды могут пройти через серверы Google. Копия на часах хранится в зашифрованном виде.</string>
     <string name="receive_allow">Разрешить на 2 мин</string>
     <string name="receive_retry">Повторить</string>
     <string name="receive_waiting">Приём открыт на 2 мин. На телефоне открой PocketHub → Кошелек и отправь избранное.</string>
@@ -47,4 +47,26 @@
     <string name="timer_inexact">Для точного сигнала разрешите «Будильники и напоминания» в настройках.</string>
     <string name="phase_until">Этап до</string>
     <string name="finish_at">Финиш в</string>
+    <string name="wallet_storage_unavailable">Получить карты заново</string>
+    <string name="about_watch">О приложении</string>
+    <string name="update_version">Версия: %1$s</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_checking">Проверяем…</string>
+    <string name="update_new">Доступна: %1$s</string>
+    <string name="update_current">У вас последняя версия.</string>
+    <string name="update_rate_limit">Лимит GitHub. Попробуйте позже.</string>
+    <string name="update_unavailable">Не удалось проверить. Проверьте интернет.</string>
+    <string name="update_button">Обновить</string>
+    <string name="update_permission_granted">Разрешение получено. Нажмите «Обновить».</string>
+    <string name="update_permission_denied">Установка не разрешена. Откройте GitHub.</string>
+    <string name="update_timer_running">Сначала завершите или сбросьте таймер.</string>
+    <string name="update_downloading">Скачиваем…</string>
+    <string name="update_download_failed">Не удалось скачать.</string>
+    <string name="update_rejected">Не удалось проверить APK.</string>
+    <string name="update_confirm_system">Подтвердите установку на часах.</string>
+    <string name="update_cancelled">Обновление отменено.</string>
+    <string name="update_installed">Обновление установлено.</string>
+    <string name="update_manual">Установите APK для часов с GitHub через телефон или ПК.</string>
+    <string name="update_manual_in_browser">На телефоне или ПК: github.com/mishakov1c/PocketHubWear/releases</string>
+    <string name="update_github">Открыть GitHub</string>
 </resources>

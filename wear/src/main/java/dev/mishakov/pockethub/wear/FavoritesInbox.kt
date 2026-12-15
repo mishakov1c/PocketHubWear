@@ -19,8 +19,8 @@ private class Favorite(val id: UUID, name: String, val format: CardFormat, val p
 }
 
 /**
- * One already-authenticated phone binding, in memory. No receiver, persistence, URI handling,
- * image download, notification or logging. A new binding must use a fresh inbox.
+ * Validated in-memory view of one complete replica. File and peer authorization are
+ * separate. No URI handling, image download, notification or logging.
  */
 internal class FavoritesInbox {
     private var revision = 0L

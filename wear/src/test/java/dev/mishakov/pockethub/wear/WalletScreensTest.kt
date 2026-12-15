@@ -128,9 +128,9 @@ class WalletScreensTest {
         val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
         try {
             with(controller.get()) {
-                assertTrue(wallet.acceptSnapshot(snapshot(1, count = 24)))
                 assertNull(findViewById<View>(R.id.wallet_rows))
                 assertTrue(requireViewById<Button>(R.id.wallet).performClick())
+                assertTrue(wallet.acceptSnapshot(snapshot(1, count = 24)))
                 assertEquals(24, rows().childCount)
                 assertTrue(secure())
                 val root = layoutRound()
@@ -195,8 +195,8 @@ class WalletScreensTest {
     @Test fun denseBarcodeHasExplicitFallbackAndNeverDisplaysPartialData() {
         val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
         with(controller.get()) {
-            assertTrue(wallet.acceptSnapshot(snapshot(1, dense = true)))
             requireViewById<Button>(R.id.wallet).performClick()
+            assertTrue(wallet.acceptSnapshot(snapshot(1, dense = true)))
             select()
             val status = requireViewById<TextView>(R.id.wallet_status)
             assertEquals(getString(R.string.wallet_unavailable), status.text)
@@ -210,8 +210,8 @@ class WalletScreensTest {
     fun buttonToNativeCanvasAndBackDecodesExactPhoneLiteral() {
         val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
         with(controller.get()) {
-            assertTrue(wallet.acceptSnapshot(snapshot(1)))
             requireViewById<Button>(R.id.wallet).performClick()
+            assertTrue(wallet.acceptSnapshot(snapshot(1)))
             val view = select(1)
             assertTrue(view is CodeView)
             val (w, h) = view.width to view.height
@@ -237,8 +237,8 @@ class WalletScreensTest {
     fun cancelledGestureRetainsCodeAndCommittedGestureClosesItOn466pxCircle() {
         val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
         with(controller.get()) {
-            assertTrue(wallet.acceptSnapshot(snapshot(1)))
             requireViewById<Button>(R.id.wallet).performClick()
+            assertTrue(wallet.acceptSnapshot(snapshot(1)))
             val active = select()
             assertTrue(active is CodeView)
             assertEquals(466, active.width)
@@ -255,8 +255,8 @@ class WalletScreensTest {
     @Test fun replacementBeforePostedResultCannotResurrectRemovedCode() {
         val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
         with(controller.get()) {
-            assertTrue(wallet.acceptSnapshot(snapshot(1)))
             requireViewById<Button>(R.id.wallet).performClick()
+            assertTrue(wallet.acceptSnapshot(snapshot(1)))
             rows().getChildAt(0).performClick()
             requireNotNull(wallet.pending).get(10, TimeUnit.SECONDS)
             assertTrue(wallet.acceptSnapshot(snapshot(2, count = 0)))

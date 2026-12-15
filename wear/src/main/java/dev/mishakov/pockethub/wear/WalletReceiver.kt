@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A single foreground authorization lets a specific phone replace the complete list once. */
 internal class WalletReceiver(
@@ -11,6 +12,8 @@ internal class WalletReceiver(
     private val visible: () -> Boolean,
     private val changed: () -> Unit,
     private val received: (Int) -> Unit,
+    private val storageProvider: () -> WalletReplica,
+    private val execute: (() -> Unit) -> Unit,
     private val now: () -> Long = SystemClock::elapsedRealtime,
 ) {
     companion object {
@@ -28,17 +31,65 @@ internal class WalletReceiver(
         private set
     private var phone: NearbyPhone? = null
     val phoneLabel: String get() = phone?.label.orEmpty()
-    var inbox = FavoritesInbox()
-        private set
-    private var owner: String? = null
+    private val storage by lazy(storageProvider)
+    private var replica = WalletReplicaState()
+    val inbox get() = replica.inbox
+    val localUnavailable get() = replica.unreadable
+    private var restoreToken = Any()
+    private var loaded = false
     private val main = Handler(Looper.getMainLooper())
     private var token = Any()
     private var until = 0L
     private var unsubscribe: (() -> Unit)? = null
-    private var pending: ((ByteArray) -> Unit)? = null
-    private var requested: Long? = null
+    private class Request(val respond: (ByteArray) -> Unit) {
+        // A queued write must not begin after the user cancels, leaves or times out.
+        private val writeGate = AtomicBoolean()
+        fun beginWrite() = writeGate.compareAndSet(false, true)
+        fun cancelWrite() { writeGate.set(true) }
+    }
+    private var pending: Request? = null
+    private var requested: WalletReplicaState? = null
     private val timeout = Runnable { fail(if (stage == Stage.READY) Stage.EXPIRED else Stage.UNAVAILABLE) }
     private val stalled = Runnable { finishRequest(byteArrayOf()) }
+
+    private fun deliver(block: () -> Unit) {
+        if (Looper.myLooper() == main.looper) block() else main.post(block)
+    }
+
+    fun restore() {
+        val read = Any().also { restoreToken = it }
+        execute {
+            val saved = readStorage()
+            deliver {
+                if (restoreToken === read) {
+                    replica = saved
+                    loaded = true
+                    if (stage == Stage.IDLE) changed()
+                }
+            }
+        }
+    }
+
+    fun restoreIfUnloaded() {
+        if (!loaded) restore()
+    }
+
+    fun cancelRestore() {
+        restoreToken = Any()
+    }
+
+    private fun readStorage() = try {
+        storage.restore()
+    } catch (_: Exception) {
+        WalletReplicaState(unreadable = true)
+    }
+
+    // Rendering fixtures must not be saved by or confused with the authenticated receive path.
+    fun acceptTestSnapshot(bytes: ByteArray): Boolean {
+        cancelRestore()
+        loaded = true
+        return inbox.accept(bytes)
+    }
 
     private fun display(next: Stage, limit: Long) {
         main.removeCallbacks(timeout)
@@ -102,37 +153,71 @@ internal class WalletReceiver(
             respond(byteArrayOf())
             return
         }
-        pending = respond
+        val request = Request(respond)
+        pending = request
         main.postDelayed(stalled, QUERY_MS)
         // A node's proximity may change between discovery, reading the revision and sending.
         link.nearby { found ->
-            if (pending !== respond || attempt !== token) return@nearby
+            if (pending !== request || attempt !== token) return@nearby
             if (!active(attempt, Stage.READY) || found?.id != from) {
                 finishRequest(byteArrayOf())
                 fail(Stage.UNAVAILABLE)
                 return@nearby
             }
-            val samePhone = owner == from
-            val revision = if (samePhone) inbox.currentRevision() else 0L
             if (path == STATE) {
-                requested = revision
-                finishRequest(receipt(revision))
+                requested = null
+                execute {
+                    val saved = readStorage()
+                    deliver {
+                        if (pending === request && active(attempt, Stage.READY)) {
+                            requested = saved
+                            finishRequest(receipt(saved.revisionFor(from)))
+                        }
+                    }
+                }
                 return@nearby
             }
-            val candidate = if (samePhone) inbox else FavoritesInbox()
-            if (requested != revision || revision == Long.MAX_VALUE ||
-                !candidate.accept(data, expectedRevision = revision + 1)
-            ) {
+            val heard = requested
+            if (heard == null) {
                 finishRequest(byteArrayOf())
                 return@nearby
             }
-            // Only a completely valid replacement can switch the bound source or clear the list.
-            owner = from
-            inbox = candidate
-            finishRequest(receipt(candidate.currentRevision()))
-            close()
-            changed()
-            received(candidate.rows().size)
+            // PlayPhoneLink wipes its own copy on reply. The worker owns this one, even if
+            // the user cancels while storage is busy, and clears it in all cases.
+            val payload = data.copyOf()
+            val deadline = until
+            execute {
+                val saved = try {
+                    if (now() < deadline && request.beginWrite()) storage.replace(from, heard, payload) else null
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    payload.fill(0)
+                }
+                deliver {
+                    if (pending === request && active(attempt, Stage.READY)) {
+                        if (saved == null) {
+                            finishRequest(byteArrayOf())
+                        } else {
+                            cancelRestore()
+                            replica = saved
+                            loaded = true
+                            // Never acknowledge an uncommitted replacement or imply delivery when
+                            // the user has already left this foreground authorization.
+                            finishRequest(receipt(saved.inbox.currentRevision()))
+                            close()
+                            changed()
+                            received(saved.inbox.rows().size)
+                        }
+                    } else if (saved != null && stage == Stage.IDLE) {
+                        // A commit already started before the window closed. Refresh the local
+                        // display if still present, without reopening a gate or sending anything.
+                        cancelRestore()
+                        replica = saved
+                        changed()
+                    }
+                }
+            }
         }
     }
 
@@ -142,7 +227,7 @@ internal class WalletReceiver(
         val response = pending
         pending = null
         main.removeCallbacks(stalled)
-        response?.invoke(bytes)
+        response?.let { it.cancelWrite(); it.respond(bytes) }
     }
 
     private fun fail(reason: Stage) {

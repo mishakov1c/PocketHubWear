@@ -3,14 +3,14 @@ name: Check Wear beta
 on:
   push:
     branches:
-      - feature/wear-beta-2
+      - feature/wear-beta-3
 
 permissions:
   contents: read
 
 jobs:
   check:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-beta-2'
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-beta-3'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -48,8 +48,22 @@ jobs:
       - name: Keep the unsigned release candidate for independent verification
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: PocketHubWear-0.1.0-beta.2-unsigned
+          name: PocketHubWear-0.1.0-beta.3-unsigned
           path: wear/build/outputs/apk/release/wear-release-unsigned.apk
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
+
+
+  wear-upgrade:
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/wear-beta-3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check Android Keystore and Wallet across restart and in-place upgrade
+        shell: bash
+        run: bash ci/wear-upgrade-emulator.sh

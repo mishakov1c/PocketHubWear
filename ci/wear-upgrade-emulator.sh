@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Disposable, lab-only APKs. No publishing, real devices or production package/signature.
+set -euo pipefail
+export JAVA_HOME="$JAVA_HOME_21_X64"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+image='system-images;android-36;android-wear-signed;x86_64'
+lab="$RUNNER_TEMP/pockethubwear-upgrade-fixture"
+app=dev.mishakov.pockethub.upgradelab
+tools="$ANDROID_HOME/build-tools/36.0.0"
+serial=emulator-5556
+bootlog="$RUNNER_TEMP/wear-upgrade-boot.log"
+
+test -c /dev/kvm
+# This permission affects only the runner's virtual CPU accelerator, not the watch.
+sudo chmod a+rw /dev/kvm
+sdkmanager "emulator" "platform-tools" "$image"
+echo no | avdmanager create avd -n phw_lifecycle_lab -k "$image" -d wearos_large_round
+emulator -avd phw_lifecycle_lab -port 5556 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >"$bootlog" 2>&1 &
+emulator_pid=$!
+trap 'kill "$emulator_pid" 2>/dev/null || true; tail -35 "$bootlog"' EXIT
+
+python3 ci/wear-upgrade-fixtures.py "$lab"
+cd "$RUNNER_TEMP"
+curl --proto '=https' --proto-redir '=https' -fLsS --retry 3 -o gradle.zip \
+  https://services.gradle.org/distributions/gradle-9.6.1-bin.zip
+echo '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  gradle.zip' | sha256sum -c -
+unzip -q gradle.zip
+cd "$lab"
+keytool -genkeypair -alias synthetic -keystore "$lab/fixture.p12" -storepass discarded-fixture \
+  -dname CN=PocketHubWear-Synthetic-Test -keyalg RSA -keysize 2048 -validity 3
+
+build() {
+  local apk="$1"
+  "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" :wear:assembleRelease \
+    -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \
+    --no-daemon --console=plain --max-workers=3
+  "$tools/apksigner" sign --ks "$lab/fixture.p12" --ks-pass pass:discarded-fixture \
+    --out "$apk" wear/build/outputs/apk/release/wear-release-unsigned.apk
+  "$tools/apksigner" verify "$apk"
+  "$tools/aapt2" dump badging "$apk" | grep -F "package: name='$app'"
+}
+
+build "$lab/first.apk"
+sed -i 's/versionCode = 3/versionCode = 4/;s/versionName = "0.1.0-beta.3"/versionName = "0.1.0-beta.4"/' wear/build.gradle.kts
+build "$lab/next.apk"
+
+a() { adb -s "$serial" "$@"; }
+timeout 200 adb -s "$serial" wait-for-device
+booted=''
+for i in $(seq 1 90); do
+  booted="$(a shell getprop sys.boot_completed | tr -d '\r')"
+  [[ "$booted" == 1 ]] && break
+  sleep 2
+done
+[[ "$booted" == 1 ]]
+[[ "$(a shell getprop ro.build.version.sdk | tr -d '\r')" == 36 ]]
+a shell pm list features | grep -Fx 'feature:android.hardware.type.watch'
+a shell input keyevent KEYCODE_WAKEUP
+a shell wm dismiss-keyguard
+a install "$lab/first.apk"
+
+verify() {
+  local action="$1" version="$2" got=''
+  a shell am force-stop "$app"
+  a logcat -c
+  a shell am start -W -n "$app/dev.mishakov.pockethub.wear.WearActivity" \
+    --es phwSyntheticWalletOperation "$action"
+  for i in $(seq 1 30); do
+    got="$(a logcat -d -s PHWEmulatorFixture:I)"
+    if grep -Fq "PASS code=$version action=$action" <<<"$got"; then echo "$got"; return 0; fi
+    sleep 1
+  done
+  a logcat -d -s AndroidRuntime:E
+  return 1
+}
+verify seed 3
+verify verify 3
+# Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
+a install -r "$lab/next.apk"
+a shell dumpsys package "$app" | grep -E 'versionCode=4([^0-9]|$)'
+verify verify 4
+verify clear 4
+verify verify-empty 4
+echo 'API 36 Wear: encrypted fixture survived process death and signed in-place update; clear persisted.'

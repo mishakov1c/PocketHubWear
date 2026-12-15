@@ -31,7 +31,7 @@
     <string name="wallet_receive">Update cards from phone</string>
     <string name="receive_looking">Looking for a paired phone…</string>
     <string name="receive_opening">Preparing to receive…</string>
-    <string name="receive_consent">Phone: %1$s\n\nReplace all cards with its favorites? Google may relay the codes via its servers. Cards stay in memory only until the app closes.</string>
+    <string name="receive_consent">Phone: %1$s\n\nReplace all watch cards with its favorites? Codes may pass through Google’s servers. The watch keeps an encrypted local copy.</string>
     <string name="receive_allow">Allow for 2 min</string>
     <string name="receive_retry">Try again</string>
     <string name="receive_waiting">Ready for 2 min. On your phone open PocketHub → Wallet and send your favorites.</string>
@@ -48,4 +48,26 @@
     <string name="timer_inexact">Allow Alarms and reminders in Settings for precise background alerts.</string>
     <string name="phase_until">Phase ends at</string>
     <string name="finish_at">Finish at</string>
+    <string name="wallet_storage_unavailable">Get cards again</string>
+    <string name="about_watch">About</string>
+    <string name="update_version">Version: %1$s</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_new">Available: %1$s</string>
+    <string name="update_current">You’re up to date.</string>
+    <string name="update_rate_limit">GitHub is busy. Try later.</string>
+    <string name="update_unavailable">Can’t check now. Check your connection.</string>
+    <string name="update_button">Update</string>
+    <string name="update_permission_granted">Permission granted. Tap Update.</string>
+    <string name="update_permission_denied">Installation not allowed. Use GitHub.</string>
+    <string name="update_timer_running">Finish or reset the active timer first.</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_download_failed">Download failed.</string>
+    <string name="update_rejected">Update verification failed.</string>
+    <string name="update_confirm_system">Confirm in the watch system.</string>
+    <string name="update_cancelled">Update cancelled.</string>
+    <string name="update_installed">Update installed.</string>
+    <string name="update_manual">Install the watch APK from GitHub on your phone or PC.</string>
+    <string name="update_manual_in_browser">On your phone or PC: github.com/mishakov1c/PocketHubWear/releases</string>
+    <string name="update_github">Open GitHub</string>
 </resources>

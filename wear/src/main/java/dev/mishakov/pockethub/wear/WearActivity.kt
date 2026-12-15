@@ -31,6 +31,10 @@ class WearActivity : Activity() {
     private val tick = Runnable { render() }
     private var mode: TimerKind? = null
     internal val wallet = WalletScreens(this)
+    internal val about = AboutWatchScreen(this, unfinishedTimer = {
+        val now = SystemClock.elapsedRealtime()
+        TimerKind.entries.any { timers[it]?.read(now)?.finished == false }
+    })
     private var visible = false
     private var dim: Dim? = null
     private val ambient = TimerAmbient(this, ::updateAmbient)
@@ -79,6 +83,10 @@ class WearActivity : Activity() {
     }
 
     private fun navigateBack() {
+        if (about.active) {
+            show(null)
+            return
+        }
         if (wallet.back()) return
         if (mode == null && !wallet.active) finish() else show(null)
     }
@@ -88,6 +96,7 @@ class WearActivity : Activity() {
         visible = true
         ambient.moveTo(Lifecycle.State.RESUMED)
         wallet.onResume()
+        about.onResume()
         previous.clear()
         render()
     }
@@ -102,21 +111,32 @@ class WearActivity : Activity() {
         handler.removeCallbacks(tick)
         ambient.moveTo(Lifecycle.State.STARTED)
         wallet.onPause()
+        about.onPause()
         super.onPause()
     }
 
     override fun onStop() {
+        about.onStop()
         ambient.moveTo(Lifecycle.State.CREATED)
         super.onStop()
     }
 
     override fun onDestroy() {
         ambient.follow(false)
+        about.destroy()
         wallet.destroy()
         super.onDestroy()
     }
 
+    @Deprecated("Android PackageInstaller confirmation")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        about.onInstallerResult(requestCode)
+    }
+
     private fun show(kind: TimerKind?) {
+        if (about.active) about.close()
         ambient.follow(false)
         dim = null
         mode = kind
@@ -126,6 +146,10 @@ class WearActivity : Activity() {
                 wallet.homeShown()
                 requireViewById<Button>(R.id.first).setOnClickListener { show(TimerKind.TABATA) }
                 requireViewById<Button>(R.id.second).setOnClickListener { show(TimerKind.POMODORO) }
+                requireViewById<Button>(R.id.about).setOnClickListener {
+                    wallet.homeShown()
+                    about.open()
+                }
                 requireViewById<Button>(R.id.wallet).apply {
                     setOnClickListener { wallet.open() }
                     setOnLongClickListener {
@@ -234,7 +258,7 @@ class WearActivity : Activity() {
                     paintTimer(session, sample, now)
                 }
             }
-            if (mode == null && !wallet.active) {
+            if (mode == null && !wallet.active && !about.active) {
                 val id = if (kind == TimerKind.TABATA) R.id.first else R.id.second
                 val name = getString(kind.label())
                 val suffix = when {

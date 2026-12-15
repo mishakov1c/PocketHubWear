@@ -12,6 +12,7 @@ REQUIRED = {
     "FavoritesInboxTest", "TimerTest", "WalletScreensTest",
     "WalletSymbolTest", "WearActivityTest", "WalletReceiverTest",
     "CuePlanTest", "TimerServiceTest", "TimerPresenceTest",
+    "WalletReplicaTest", "WearUpdateTest", "AboutWatchTest",
 }
 
 
@@ -28,14 +29,14 @@ def verify_tests(variant):
     require(all(int(s.get(k)) == 0 for s in suites for k in ("skipped", "errors", "failures")),
             f"{variant}: some tests did not pass")
     count = sum(int(s.get("tests")) for s in suites)
-    require(count >= 97, f"{variant}: insufficient test coverage: {count}")
+    require(count >= 140, f"{variant}: insufficient test coverage: {count}")
     print(f"{variant}: {count} tests passed, none skipped")
 
 
 def verify_apk(variant):
     debug = variant == "debug"
     app = "dev.mishakov.pockethub.release" + (".dev" if debug else "")
-    version = "0.1.0-beta.2" + ("-dev" if debug else "")
+    version = "0.1.0-beta.3" + ("-dev" if debug else "")
     apk = ROOT / "outputs/apk" / variant / f"wear-{variant}-unsigned.apk"
     subprocess.run([TOOLS / "zipalign", "-c", "-P", "16", "4", apk], check=True)
     signature = subprocess.run([TOOLS / "apksigner", "verify", apk], capture_output=True, text=True)
@@ -46,8 +47,9 @@ def verify_apk(variant):
     )
     require(f'package="{app}"' in manifest, f"{variant}: package")
     for key, value in {
-        "versionCode": "2", "versionName": f'"{version}"', "minSdkVersion": "30",
+        "versionCode": "3", "versionName": f'"{version}"', "minSdkVersion": "30",
         "targetSdkVersion": "36", "allowBackup": "false", "fullBackupContent": "false",
+        "usesCleartextTraffic": "false",
     }.items():
         require(re.search(rf":{key}\(.*?\)={re.escape(value)}(?:\s|$)", manifest), f"{variant}: {key}")
     require(bool(re.search(r":debuggable\(.*?\)=true", manifest)) == debug, f"{variant}: debug flag")
@@ -67,7 +69,7 @@ def verify_apk(variant):
     uses = [s for s in sections if s.startswith("uses-permission ")]
     expected = {local} | {"android.permission." + name for name in (
         "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "WAKE_LOCK", "VIBRATE",
-        "POST_NOTIFICATIONS", "USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM")}
+        "POST_NOTIFICATIONS", "USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM", "INTERNET", "REQUEST_INSTALL_PACKAGES")}
     names = {re.search(r':name\(.*?\)="([^"]+)"', s).group(1) for s in uses}
     require(names == expected and len(uses) == len(expected), f"{variant}: permission set {names}")
     old_alarm = next(s for s in uses if "SCHEDULE_EXACT_ALARM" in s)

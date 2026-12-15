@@ -46,7 +46,8 @@ class WalletReceiverTest {
     private var active = true
     private var now = 4L
     private var count = -1
-    private val receiver = WalletReceiver(link, { active }, {}, { count = it }) { now }
+    private val storage = TestWalletReplica()
+    private val receiver = WalletReceiver(link, { active }, {}, { count = it }, { storage }, { it() }) { now }
     private val state = "/pockethub-wallet/v1/state"
     private val replace = "/pockethub-wallet/v1/replace"
     private val card = """{"id":"00000000-0000-4000-8000-000000000001","name":"Test","format":"QR","payload":" 00🚗 "}"""
@@ -117,7 +118,6 @@ class WalletReceiverTest {
         assertTrue(call(replace, from = "B", body = packet(1)).isEmpty())
         assertTrue(call(replace, byteArrayOf()).isEmpty())
         assertTrue(call(replace, ByteArray(65_537)).isEmpty())
-        assertTrue(call(replace, packet(2)).isEmpty())
         assertTrue(call(replace, packet(Long.MAX_VALUE)).isEmpty())
         assertTrue(call(replace, packet(1, "null")).isEmpty())
         assertTrue(call(replace, packet(1, "$card,$card")).isEmpty())
@@ -172,12 +172,69 @@ class WalletReceiverTest {
         link.peer = NearbyPhone("B", "Test phone")
         arm()
         assertEquals(0L, ByteBuffer.wrap(call(state, from = "B")).long)
-        assertTrue(call(replace, packet(2, ""), "B").isEmpty())
+        assertTrue(call(replace, packet(2, "null"), "B").isEmpty())
         assertSame(original, receiver.inbox)
         assertEquals(1, receiver.inbox.rows().size)
         assertEquals(1L, ByteBuffer.wrap(call(replace, packet(1, ""), "B")).long)
         assertNotSame(original, receiver.inbox)
         assertEquals(0, receiver.inbox.rows().size)
+    }
+
+    @Test fun phoneWithPersistedAttemptCounterRecoversAfterOldWatchLosesItsList() {
+        // Released phone semantics: max(prior reserved number, last accepted number) + 1.
+        var phone = 1L // First transfer was already acknowledged by the previous process.
+        arm()
+        val watch = ByteBuffer.wrap(call(state)).long
+        assertEquals(0L, watch) // Old beta.2 never saved the list.
+        phone = maxOf(phone, watch) + 1
+        assertEquals(2L, ByteBuffer.wrap(call(replace, packet(phone))).long)
+        assertEquals(1, receiver.inbox.rows().size)
+
+        arm()
+        assertEquals(phone, ByteBuffer.wrap(call(state)).long)
+        assertTrue(call(replace, packet(2, "")).isEmpty()) // replay
+        assertTrue(call(replace, packet(1, "")).isEmpty()) // stale
+        repeat(3) { phone++ } // reserves that did not reach the watch
+        assertEquals(phone, ByteBuffer.wrap(call(replace, packet(phone, ""))).long)
+        assertTrue(receiver.inbox.rows().isEmpty())
+        assertEquals(phone, storage.restore().revisionFor("A"))
+    }
+
+    @Test fun queuedWriteCannotStartAfterForegroundConsentWasRevoked() {
+        val tasks = ArrayDeque<() -> Unit>()
+        val delayed = WalletReceiver(link, { active }, {}, {}, { storage }, { tasks.addLast(it) }) { now }
+        try {
+            delayed.discover()
+            delayed.confirm()
+            val receipts = mutableListOf<ByteArray>()
+            requireNotNull(link.service)("A", state, byteArrayOf()) { receipts.add(it) }
+            assertTrue(receipts.isEmpty())
+            tasks.removeFirst()()
+            assertEquals(0L, ByteBuffer.wrap(receipts.single()).long)
+            requireNotNull(link.service)("A", replace, packet(2)) { receipts.add(it) }
+            assertEquals(1, receipts.size)
+            delayed.close()
+            tasks.removeFirst()()
+            assertEquals(2, receipts.size)
+            assertTrue(receipts.last().isEmpty())
+            assertEquals(0L, storage.restore().revisionFor("A"))
+        } finally {
+            delayed.close()
+        }
+    }
+
+    @Test fun rejectedWriteCanNeverEmitASuccessReceiptOrReplaceTheList() {
+        arm()
+        assertEquals(8, call(state).size)
+        assertEquals(1L, ByteBuffer.wrap(call(replace, packet(1))).long)
+        assertEquals(1, count)
+        arm()
+        assertEquals(1L, ByteBuffer.wrap(call(state)).long)
+        storage.fail = true
+        assertTrue(call(replace, packet(2, "")).isEmpty())
+        assertEquals("Test", receiver.inbox.rows().single().title)
+        assertEquals(1L, storage.restore().revisionFor("A"))
+        assertEquals(1, count)
     }
 
     @Test fun registrationFailureAndTimeoutNeverLeaveAnOpenReceiver() {
@@ -200,7 +257,7 @@ class WalletReceiverTest {
         val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
         controller.windowFocusChanged(true)
         val activity = controller.get()
-        val screens = WalletScreens(activity, link)
+        val screens = WalletScreens(activity, link, { storage }, { it() })
         try {
             screens.open()
             assertEquals(0, link.calls)
@@ -279,5 +336,19 @@ class WalletReceiverTest {
         assertTrue(replies.single().isEmpty())
         assertEquals(0L, receiver.inbox.currentRevision())
         assertEquals(-1, count)
+    }
+}
+
+private class TestWalletReplica : WalletReplica {
+    private var data = WalletReplicaState()
+    var fail = false
+    override fun restore() = data
+    override fun replace(phoneId: String, heard: WalletReplicaState, snapshot: ByteArray): WalletReplicaState? {
+        if (fail || !data.sameRevisionAs(heard)) return null
+        val parsed = FavoritesInbox()
+        if (!parsed.accept(snapshot) || parsed.currentRevision() <= data.revisionFor(phoneId) ||
+            parsed.currentRevision() == Long.MAX_VALUE
+        ) return null
+        return WalletReplicaState(phoneId, parsed).also { data = it }
     }
 }

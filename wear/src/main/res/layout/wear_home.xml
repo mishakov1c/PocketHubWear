@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/wear_ring"
-    android:gravity="center"
-    android:orientation="vertical">
+    android:fillViewport="true"
+    android:clipToPadding="false"
+    android:scrollbarStyle="insideOverlay">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingTop="10dp"
+        android:paddingBottom="16dp">
 
     <TextView
         android:id="@+id/title"
@@ -28,4 +36,9 @@
         android:id="@+id/wallet"
         style="@style/HomeButton"
         android:text="@string/wallet" />
-</LinearLayout>
+    <Button
+        android:id="@+id/about"
+        style="@style/HomeButton"
+        android:text="@string/about_watch" />
+    </LinearLayout>
+</ScrollView>

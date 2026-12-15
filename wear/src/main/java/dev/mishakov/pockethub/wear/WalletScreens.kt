@@ -19,11 +19,14 @@ import android.widget.Toast
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
-/** All content is scoped to this activity; never export card data to intents or saved state. */
+/** Never put cards in activity state or intents. The authenticated replica is app-private. */
 internal class WalletScreens(
     private val activity: Activity,
     link: PhoneLink = PlayPhoneLink(activity),
+    storage: () -> WalletReplica = { WalletReplicaFile.appPrivate(activity) },
+    storageExecutor: ((() -> Unit) -> Unit)? = null,
 ) {
+    private val storageWorker = Executors.newSingleThreadExecutor()
     private val receiver = WalletReceiver(
         link,
         visible = { active && !suspended && activity.hasWindowFocus() &&
@@ -33,7 +36,9 @@ internal class WalletScreens(
             val message = if (count == 0) activity.getString(R.string.received_empty)
                 else activity.getString(R.string.received_count, count)
             Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
-        }
+        },
+        storageProvider = storage,
+        execute = storageExecutor ?: { storageWorker.execute(it) },
     )
     private val inbox get() = receiver.inbox
     private val worker = Executors.newSingleThreadExecutor()
@@ -51,7 +56,7 @@ internal class WalletScreens(
     // Kept for in-process validation and rendering tests only. External requests use WalletReceiver.
     internal fun acceptSnapshot(bytes: ByteArray): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper())
-        if (!inbox.accept(bytes)) return false
+        if (!receiver.acceptTestSnapshot(bytes)) return false
         scroll = 0
         if (active && !suspended) list()
         return true
@@ -62,6 +67,7 @@ internal class WalletScreens(
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         active = true
         list()
+        receiver.restore()
     }
 
     /** Return false when the activity should replace this screen with home. */
@@ -79,6 +85,7 @@ internal class WalletScreens(
     fun homeShown() {
         if (!active) return
         receiver.close()
+        receiver.cancelRestore()
         forgetCode()
         active = false
         scroll = 0
@@ -88,6 +95,7 @@ internal class WalletScreens(
     fun onPause() {
         suspended = true
         receiver.close()
+        receiver.cancelRestore()
         if (active) {
             forgetCode()
             activity.setContentView(R.layout.wallet_empty)
@@ -96,13 +104,19 @@ internal class WalletScreens(
 
     fun onResume() {
         suspended = false
-        if (active) list()
+        if (active) {
+            list()
+            receiver.restoreIfUnloaded()
+        }
     }
 
     fun destroy() {
+        active = false
         receiver.close()
+        receiver.cancelRestore()
         forgetCode()
         worker.shutdownNow()
+        storageWorker.shutdown()
     }
 
     /** The receiver is enabled only on an explicit Wallet action, never on app launch. */
@@ -174,6 +188,7 @@ internal class WalletScreens(
         if (rows.isEmpty()) {
             activity.setContentView(R.layout.wallet_empty)
             activity.requireViewById<TextView>(R.id.wallet_status).apply {
+                if (receiver.localUnavailable) setText(R.string.wallet_storage_unavailable)
                 setBackgroundResource(R.drawable.wallet_action)
                 isFocusable = true
                 setOnClickListener { if (it.isAttachedToWindow) receive() }
