@@ -34,7 +34,7 @@ jobs:
           echo '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  gradle.zip' | sha256sum -c -
           unzip -q gradle.zip
           cd "$GITHUB_WORKSPACE"
-          "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" \
+          "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" --init-script "$GITHUB_WORKSPACE/ci/maven-central-mirror.init.gradle" \
             :wear:testDebugUnitTest :wear:assembleDebug :wear:lintDebug \
             :wear:testReleaseUnitTest :wear:assembleRelease :wear:lintRelease \
             -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \

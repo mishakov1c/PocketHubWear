@@ -41,7 +41,7 @@ keytool -genkeypair -alias synthetic -keystore "$lab/fixture.p12" -storepass dis
 
 build() {
   local apk="$1"
-  "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" :wear:assembleRelease \
+  "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" --init-script "$DRAFT/maven-central-mirror.init.gradle" :wear:assembleRelease \
     -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \
     --no-daemon --console=plain --max-workers=3
   "$tools/apksigner" sign --ks "$lab/fixture.p12" --ks-pass pass:discarded-fixture \

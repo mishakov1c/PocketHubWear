@@ -1,0 +1,25 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+import org.gradle.api.tasks.testing.Test
+
+// GitHub-hosted runners can share a throttled Maven Central egress address.
+// This is Google's byte-identical public Maven Central mirror, not an extra dependency source.
+def central = 'https://repo.maven.apache.org/maven2'
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2'
+def replaceCentral = { repositories ->
+    repositories.withType(MavenArtifactRepository).each { repository ->
+        if (repository.url != null && repository.url.toString().replaceFirst('/+$', '') == central) {
+            repository.setUrl(mirror)
+        }
+    }
+}
+gradle.settingsEvaluated { settings ->
+    replaceCentral(settings.pluginManagement.repositories)
+    replaceCentral(settings.dependencyResolutionManagement.repositories)
+}
+gradle.projectsEvaluated {
+    gradle.rootProject.allprojects {
+        tasks.withType(Test).configureEach {
+            systemProperty 'robolectric.dependency.repo.url', mirror
+        }
+    }
+}
