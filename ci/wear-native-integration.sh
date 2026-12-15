@@ -146,10 +146,17 @@ wait_tap "Check for updates"
 wait_tap "Update"
 wait_tap "Install unknown apps" "Allow from this source"
 sleep 2
+a shell input swipe 227 360 227 103 450
+sleep 2
 print_page
+wait_tap "Allow" "Confirm" "Yes" "OK"
+sleep 2
 a shell input keyevent KEYCODE_BACK
 wait_tap "Update"
-sleep 3
+sleep 4
+print_page
+a shell input swipe 227 360 227 103 450
+sleep 2
 print_page
 wait_tap "Update" "Install"
 changed=''
