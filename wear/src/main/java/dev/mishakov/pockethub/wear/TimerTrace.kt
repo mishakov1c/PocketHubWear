@@ -32,6 +32,8 @@ internal object TimerTrace {
     private var start = 0L
     private var until = 0L
     private var queued = false
+    private var generation = 0
+    private var hideSaved = false
 
     enum class Event { START, PAUSE, RESET, ACTIVITY, TICK, WAKE, ARMED, LEASE, SERVICE, ROUTE, AUDIO, END, SKIP, HAPTIC }
     private fun init(context: Context) {
@@ -44,6 +46,19 @@ internal object TimerTrace {
         if (until - start != LENGTH_MS || SystemClock.elapsedRealtime() < start) until = 0L
         // Keep normal timer startup and callbacks free of any trace file read.
         loaded = true
+        if (until > SystemClock.elapsedRealtime()) {
+            val snapshotGeneration = generation
+            worker.execute {
+                val previous = saved().lineSequence().filter { it.isNotBlank() }.take(MAX_LINES).toList()
+                synchronized(lock) {
+                    if (generation == snapshotGeneration && previous.isNotEmpty()) {
+                        val merged = (previous + lines).takeLast(MAX_LINES)
+                        lines.clear()
+                        lines.addAll(merged)
+                    }
+                }
+            }
+        }
     }
 
     fun enabled(context: Context): Boolean = synchronized(lock) {
@@ -55,6 +70,8 @@ internal object TimerTrace {
     fun begin(context: Context) = synchronized(lock) {
         init(context)
         lines.clear()
+        generation++
+        hideSaved = true
         start = SystemClock.elapsedRealtime()
         until = start + LENGTH_MS
         prefs.edit().putLong("start", start).putLong("until", until).apply()
@@ -84,6 +101,8 @@ internal object TimerTrace {
     fun clear(context: Context) = synchronized(lock) {
         stop(context)
         lines.clear()
+        generation++
+        hideSaved = true
         schedule()
     }
 
@@ -120,7 +139,7 @@ internal object TimerTrace {
 
     fun report(context: Context): String = synchronized(lock) {
         init(context)
-        if (lines.isNotEmpty()) lines.joinToString("\n", postfix = "\n") else saved()
+        if (lines.isNotEmpty()) lines.joinToString("\n", postfix = "\n") else if (hideSaved) "" else saved()
     }
 
     fun show(activity: Activity) {
@@ -167,8 +186,17 @@ internal object TimerTrace {
     private fun qr(activity: Activity) {
         val body = report(activity)
         if (body.isBlank()) { view(activity); return }
-        // QR pages are ordinary text, readable by the phone camera without a companion update.
-        val pages = body.chunked(280)
+        // Small QR summary for phones without a Wear text-share target; the full trace uses Share/View.
+        val marks = body.lineSequence().filter { " TICK kind=TABATA " in it }.map { line ->
+            fun field(name: String) = line.substringAfter("$name=", "-").substringBefore(' ')
+            val phase = field("phase").take(1)
+            "$phase${field("r")}:${field("left")}/${field("cue").take(2)}+${field("late")}"
+        }.toList().takeLast(40)
+        val audio = body.lineSequence().count { " AUDIO " in it && " start " in it }
+        val consumed = body.lineSequence().count { " END " in it && (" marker " in it || it.endsWith(" consumed")) }
+        val failed = body.lineSequence().count { " failed=" in it || "short-or-unreported" in it }
+        val summary = "summary starts=$audio completionSamples=$consumed errors=$failed\n" + marks.joinToString(" ")
+        val pages = summary.chunked(250)
         fun showPage(page: Int) {
             val payload = "PHW-AUDIO 1 ${page + 1}/${pages.size}\n${pages[page]}"
             val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 260, 260)
