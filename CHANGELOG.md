@@ -1,3 +1,7 @@
+## 0.1.0-beta.10 diagnostic
+
+- Adds a local, optional Tabata/watch audio trace to diagnose missed cues on real devices. Playback timing is unchanged from beta.9; no hardware fix is claimed.
+
 ## 0.1.0-beta.9
 
 - Tabata voice now replaces the final-second beep, announces the actual next phase each round and does not repeat at the phase boundary. At finish, no extra Rest announcement.
