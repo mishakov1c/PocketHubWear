@@ -350,20 +350,30 @@ tapid second
 a shell input keyevent KEYCODE_HOME
 a shell input keyevent KEYCODE_SLEEP
 panel_off
-sleep 32
+sleep 163
 logs >"$RUNNER_TEMP/tabata-voice.txt"
 python3 - "$RUNNER_TEMP/tabata-voice.txt" <<'PY4'
-import sys
+import re,sys
 events=open(sys.argv[1]).read().splitlines()
-for duration in (963, 882):
-    got=[]
-    for i,line in enumerate(events):
-        if f"AUDIO_PLAY state=3 hz=1100 millis={duration} rate=22050" not in line:
-            continue
-        idx=max(j for j,e in enumerate(events[:i]) if " CUE=" in e)
-        assert "TABATA=ZERO" in events[idx] and "interactive=false display=1" in events[idx], events[idx]
-        assert any("HAPTIC_SUBMITTED hz=1100" in e for e in events[idx:i]), duration
-        got.append(line)
-    assert len(got)==1, (duration, got, events)
-print("PASS: approved Tabata Work and Rest clips submitted once each with display OFF; vibration retained.")
+windows=[]
+for entry in events:
+    if " CUE=" in entry or not windows:
+        windows.append([])
+    windows[-1].append(entry)
+voices=[]
+for window in windows:
+    spoken=[line for line in window if "AUDIO_PLAY state=3 hz=880" in line and "rate=22050" in line]
+    if spoken:
+        assert len(spoken)==1 and "TABATA=ONE" in window[0] and "interactive=false display=1" in window[0], window
+        assert any("HAPTIC_SUBMITTED hz=880" in e for e in window), window
+        assert not any("AUDIO_PLAY state=3 hz=880 millis=100 rate=24000" in e for e in window), window
+        voices.append(int(re.search(r"millis=(\d+)",spoken[0])[1]))
+    if "TABATA=ZERO" in window[0]:
+        assert not any("AUDIO_PLAY" in e for e in window), window
+        assert any("HAPTIC_SUBMITTED hz=1100" in e for e in window), window
+assert voices == [963,882]*7+[963], voices
+assert sum("TABATA=FINISH" in w[0] for w in windows)==1, "Expected exactly one terminal cue"
+for hz in (660,784):
+    assert sum(any(f"AUDIO_PLAY state=3 hz={hz}" in e and "rate=24000" in e for e in w) for w in windows) == 16
+print("PASS: full voice-enabled 8-round Tabata with display OFF: 8 Work, 7 Rest, no overlapping one/zero or extra final Rest; vibration and 3–2 retained.")
 PY4

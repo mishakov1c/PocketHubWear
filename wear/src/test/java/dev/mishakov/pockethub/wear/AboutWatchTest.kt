@@ -33,7 +33,7 @@ class AboutWatchTest {
     private lateinit var ctl: ActivityController<WearActivity>
     private val activity get() = ctl.get()
     private val staged = StagedWearUpdate(123, 8)
-    private val release = WearUpdate("0.1.0-beta.8", "• Пример для теста", 1, "a".repeat(64))
+    private val release = WearUpdate("0.1.0-beta.9", "• Пример для теста", 1, "a".repeat(64))
     private var current = true
     private var checks = 0
     private var downloads = 0
@@ -120,7 +120,7 @@ class AboutWatchTest {
         page.layout(0, 0, size, size)
         val check = view(R.id.update_check)
         assertTrue(check.width in 1..size && check.height <= size)
-        assertTrue(text(R.id.about_current).contains("0.1.0-beta.8"))
+        assertTrue(text(R.id.about_current).contains("0.1.0-beta.9"))
         assertEquals(View.GONE, view(R.id.update_apply).visibility)
         activity.watchBack()
         assertNotNull(activity.findViewById<View>(R.id.wallet))
@@ -138,7 +138,7 @@ class AboutWatchTest {
         click(R.id.update_check)
         waitForWorker()
         assertEquals(2, checks)
-        assertEquals("Доступна: 0.1.0-beta.8", text(R.id.update_version))
+        assertEquals("Доступна: 0.1.0-beta.9", text(R.id.update_version))
         assertEquals("• Пример для теста", text(R.id.update_notes))
         assertEquals(0, downloads)
         assertNull(sent)

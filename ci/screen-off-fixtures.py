@@ -38,6 +38,8 @@ patch(src+"TimerWake.kt", "        TimerWake.read(intent)?.let { TimerService.re
 
 # A different preset from the cue checks finishes naturally in a short lab window.
 patch(src+"Timer.kt", "TABATA_8(TimerKind.TABATA, 8, 20, 10)", "TABATA_8(TimerKind.TABATA, 1, 10, 0)")
+# Shorter lab-only 8-round preset keeps the full transitions tractable.
+patch(src+"Timer.kt", "TABATA_4(TimerKind.TABATA, 4, 20, 10)", "TABATA_4(TimerKind.TABATA, 8, 10, 10)")
 manifest="wear/src/main/AndroidManifest.xml"
 patch(manifest, "</application>", """
         <receiver android:name=".LabNoticeProbe" android:exported="true" />

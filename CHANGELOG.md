@@ -1,3 +1,7 @@
+## 0.1.0-beta.9
+
+- Tabata voice now replaces the final-second beep, announces the actual next phase each round and does not repeat at the phase boundary. At finish, no extra Rest announcement.
+
 # Изменения PocketHubWear
 
 ## 0.1.0-beta.6
