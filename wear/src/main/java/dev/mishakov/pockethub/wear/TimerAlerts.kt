@@ -81,6 +81,10 @@ private val alarmAudio by lazy {
 
 /** Alarm output is independent of UI focus, touch-feedback preferences and phone connectivity. */
 internal class TimerAlerts(context: Context) {
+    private companion object {
+        const val VOICE_RATE = 22_050
+        fun voiceMillis(bytes: ByteArray?) = (bytes?.size ?: 0) * 1_000L / (VOICE_RATE * 2L)
+    }
     private val app = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
 
@@ -96,7 +100,7 @@ internal class TimerAlerts(context: Context) {
         val speech = requestedVoice?.let { offlineClip(it) }
         val buzz = cues.filterKeys { settings.getValue(it).vibration }.values.maxOrNull()?.pattern
         if (sound == null && buzz == null) return
-        val tail = maxOf(sound?.duration ?: 0L, buzz?.duration ?: 0L, (speech?.size ?: 0) / 48L) + 300L
+        val tail = maxOf(sound?.duration ?: 0L, buzz?.duration ?: 0L, voiceMillis(speech)) + 300L
         val lock = app.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketHubWear:timer-cue")
         lock.acquire(tail + 500L)
@@ -110,7 +114,7 @@ internal class TimerAlerts(context: Context) {
         try {
             if (sound != null) {
                 // No synthesized jobs or asynchronous queue: if playback is not ready, use the ordinary cue.
-                if (speech == null || !playPcm(speech, speech.size / 48L, sound))
+                if (speech == null || !playPcm(speech, voiceMillis(speech), sound, VOICE_RATE))
                     tone(sound)
             }
         } catch (_: RuntimeException) {
@@ -142,7 +146,6 @@ internal class TimerAlerts(context: Context) {
         }
         val language = when (app.resources.configuration.locales[0]?.language) {
             "ru" -> "ru"
-            "en" -> "en"
             else -> return null
         }
         return try {
@@ -155,19 +158,19 @@ internal class TimerAlerts(context: Context) {
                     if (count == 0) return null
                     size += count
                 }
-                if (size in 48..48_000 && size % 48 == 0) bounded.copyOf(size) else null
+                if (size in 48..48_000 && size % 2 == 0) bounded.copyOf(size) else null
             }
         } catch (_: java.io.IOException) {
             null
         }
     }
 
-    private fun playPcm(pcm: ByteArray, duration: Long, pattern: Pattern): Boolean {
+    private fun playPcm(pcm: ByteArray, duration: Long, pattern: Pattern, sampleRate: Int = 24_000): Boolean {
         var pending: AudioTrack? = null
         try {
             val track = AudioTrack.Builder()
                 .setAudioAttributes(alarmAudio)
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(24_000)
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(sampleRate)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
                 .setTransferMode(AudioTrack.MODE_STATIC)
