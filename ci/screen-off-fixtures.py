@@ -83,3 +83,6 @@ class LabNoticeTap : android.app.Activity() {
     }
 }
 """)
+
+patch(src+"WearActivity.kt", "                    timers.reset(kind)", """                    android.util.Log.i("PHWTimerLab", "RESET_CLICK kind=$kind")
+                    timers.reset(kind)""")
