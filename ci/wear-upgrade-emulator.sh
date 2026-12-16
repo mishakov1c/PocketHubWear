@@ -64,10 +64,10 @@ build() {
 # Construct the old fixture from the previously published source, not from this candidate.
 # Both test APKs share a disposable signer, ID and directed synthetic card payload.
 old="$RUNNER_TEMP/pockethubwear-previous-source"
-git clone --depth 1 --branch v0.1.0-beta.9 \
+git clone --depth 1 --branch v0.1.0-beta.10 \
   https://github.com/mishakov1c/PocketHubWear.git "$old"
-test "$(git -C "$old" rev-parse HEAD)" = 6280c897187e7f74168ef3f25173487f210a3a05
-(cd "$old"; python3 ci/wear-upgrade-fixtures.py "$lab/previous")
+test "$(git -C "$old" rev-parse HEAD)" = f0daf81a4d31f6d196974e17ae198edbb9c686ed
+(cd "$old"; python3 "$WORKFLOW_DIR/wear-upgrade-fixtures.py" "$lab/previous")
 (cd "$lab/previous"; build "$lab/first.apk")
 build "$lab/next.apk"
 
@@ -100,12 +100,37 @@ verify() {
   a logcat -d -s AndroidRuntime:E
   return 1
 }
-verify seed 9
-verify verify 9
+verify seed 10
+verify verify 10
+
+trace_check() {
+  local action="$1" out=''
+  a shell am force-stop "$app"
+  a logcat -c
+  a shell am start -W -n "$app/dev.mishakov.pockethub.wear.WearActivity" \
+    --es phwSyntheticTraceOperation "$action" >&2
+  for i in $(seq 1 30); do
+    out="$(a logcat -d -s PHWEmulatorFixture:I)"
+    if grep -Eq 'TRACE-HASH [0-9a-f]{64}' <<<"$out"; then
+      sed -nE 's/.*TRACE-HASH ([0-9a-f]{64}).*/\1/p' <<<"$out"
+      return 0
+    fi
+    sleep 1
+  done
+  a logcat -d -s AndroidRuntime:E >&2
+  return 1
+}
+old_trace="$(trace_check seed)"
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=10([^0-9]|$)'
-verify verify 10
-verify clear 10
-verify verify-empty 10
+a shell dumpsys package "$app" | grep -E 'versionCode=11([^0-9]|$)'
+new_trace="$(trace_check verify)"
+test "$old_trace" = "$new_trace"
+echo "Existing beta.10 captured trace preserved byte-for-byte: $new_trace"
+verify verify 11
+verify clear 11
+verify verify-empty 11
+zxing="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.4" -name 'core-3.5.4.jar' -type f -print -quit)"
+test -r "$zxing"
+python3 "$WORKFLOW_DIR/verify-wear-qr.py" "$serial" "$app" "$lab" "$zxing"
 echo 'API 36 Wear: encrypted fixture survived process death and signed in-place update; clear persisted.'

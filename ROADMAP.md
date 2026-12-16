@@ -65,4 +65,4 @@
 
 ### Audio diagnosis on OnePlus Watch 4
 
-- Reproduce screen-off missing cues with opt-in local beta.10 trace and compare cue deadlines and PCM playback-head evidence. Leave open until the real-watch acceptance succeeds.
+- Reproduce screen-off missing cues with opt-in local audio trace and round-screen QR export and compare cue deadlines and PCM playback-head evidence. Leave open until the real-watch acceptance succeeds.

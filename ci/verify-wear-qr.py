@@ -1,0 +1,82 @@
+"""Decode the actual Wear emulator display after masking pixels outside a conservative watch circle."""
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+serial, app, folder, jar = sys.argv[1:]
+assert serial == "emulator-5556" and app == "dev.mishakov.pockethub.upgradelab"
+folder = Path(folder)
+java = Path(__file__).with_name("DecodeRoundTraceQr.java")
+subprocess.run(["javac", "-cp", jar, "-d", folder, java], check=True)
+
+def adb(*args):
+    return subprocess.check_output(["adb", "-s", serial, *args], timeout=30)
+
+def shell(*args):
+    return adb("shell", *args).decode("utf-8", errors="strict")
+
+def tree():
+    xml = "/sdcard/phw-ci-round-qr.xml"
+    shell("uiautomator", "dump", xml)
+    return list(ET.fromstring(shell("cat", xml)).iter("node"))
+
+def find(predicate):
+    for _ in range(5):
+        found = list(filter(predicate, tree()))
+        if found:
+            return found[0]
+    raise AssertionError("Required visible control not found")
+
+def tap(predicate):
+    node = find(predicate)
+    x0, y0, x1, y1 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    assert x0 < x1 and y0 < y1
+    shell("input", "tap", str((x0 + x1) // 2), str((y0 + y1) // 2))
+
+def by_id(value):
+    return lambda node: node.get("resource-id") == f"{app}:id/{value}"
+
+def by_word(value):
+    return lambda node: value in (node.get("text"), node.get("content-desc"))
+
+def screenshot(label, size):
+    png = folder / f"wear-{size}-{label}.png"
+    png.write_bytes(adb("exec-out", "screencap", "-p"))
+    return subprocess.check_output(
+        ["java", "-Djava.awt.headless=true", "-cp", f"{folder}:{jar}", "DecodeRoundTraceQr", png, str(size)],
+        text=True, timeout=15).rstrip("\r\n")
+
+shell("wm", "dismiss-keyguard")
+shell("pm", "grant", app, "android.permission.POST_NOTIFICATIONS")
+shell("settings", "put", "system", "screen_off_timeout", "120000")
+for px, font in [(384, "1.0"), (404, "1.5")]:
+    shell("wm", "density", "320")
+    shell("wm", "size", f"{px}x{px}")
+    shell("settings", "put", "system", "font_scale", font)
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    shell("am", "force-stop", app)
+    shell("am", "start", "-W", "-n", f"{app}/dev.mishakov.pockethub.wear.WearActivity")
+    tap(by_id("about"))
+    tap(by_id("audio_trace"))
+    find(by_word("Audio capture is off"))
+    # Scrolls only the native English action list, not the QR page.
+    shell("input", "swipe", str(px // 2), str(px * 4 // 5), str(px // 2), str(px // 2), "280")
+    tap(by_word("Read with phone (QR)"))
+    title = find(lambda n: re.fullmatch(r"1/(?:[2-9]|[1-9][0-9]+)", n.get("text", ""))).get("text")
+    first = screenshot("summary", px)
+    assert first.startswith(f"PHW-AUDIO 2 {title}\n"), first
+    assert "T40 A1 H1 F1 S1\nL339 D5 R8 @" in first, first
+    tap(by_word("Next"))
+    title2 = "2/" + title.split("/")[1]
+    find(by_word(title2))
+    follow = screenshot("next", px)
+    assert follow.startswith(f"PHW-AUDIO 2 {title2}\nW1:1000/TH+300"), follow
+    tap(by_word("Back"))
+    find(by_word(title))
+    assert screenshot("back", px) == first
+    tap(by_word("Cancel"))
+    find(by_id("audio_trace"))
+    print(f"Wear {px // 2}dp font={font}: first, next and back decoded from masked simulator screen; controls verified.")

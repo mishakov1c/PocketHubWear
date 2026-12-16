@@ -5,14 +5,10 @@ import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.AtomicFile
-import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import java.io.File
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
@@ -188,32 +184,6 @@ internal object TimerTrace {
     private fun qr(activity: Activity) {
         val body = report(activity)
         if (body.isBlank()) { view(activity); return }
-        // Small QR summary for phones without a Wear text-share target; the full trace uses Share/View.
-        val marks = body.lineSequence().filter { " TICK kind=TABATA " in it }.map { line ->
-            fun field(name: String) = line.substringAfter("$name=", "-").substringBefore(' ')
-            val phase = field("phase").take(1)
-            "$phase${field("r")}:${field("left")}/${field("cue").take(2)}+${field("late")}"
-        }.toList().takeLast(40)
-        val audio = body.lineSequence().count { " AUDIO " in it && " start " in it }
-        val consumed = body.lineSequence().count { " END " in it && (" marker " in it || it.endsWith(" consumed")) }
-        val failed = body.lineSequence().count { " failed=" in it || "short-or-unreported" in it }
-        val summary = "summary starts=$audio completionSamples=$consumed errors=$failed\n" + marks.joinToString(" ")
-        val pages = summary.chunked(250)
-        fun showPage(page: Int) {
-            val payload = "PHW-AUDIO 1 ${page + 1}/${pages.size}\n${pages[page]}"
-            val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 260, 260)
-            val pixels = IntArray(260 * 260) { if (matrix[it % 260, it / 260]) 0xff000000.toInt() else -1 }
-            val image = ImageView(activity).apply {
-                setImageBitmap(Bitmap.createBitmap(pixels, 260, 260, Bitmap.Config.ARGB_8888))
-                adjustViewBounds = true
-                contentDescription = activity.getString(R.string.audio_trace_qr)
-            }
-            val dialog = AlertDialog.Builder(activity).setTitle("${page + 1}/${pages.size}").setView(image)
-                .setNeutralButton(android.R.string.cancel, null)
-            if (page > 0) dialog.setNegativeButton(R.string.audio_trace_prev) { _, _ -> showPage(page - 1) }
-            if (page + 1 < pages.size) dialog.setPositiveButton(R.string.audio_trace_next) { _, _ -> showPage(page + 1) }
-            dialog.show()
-        }
-        showPage(0)
+        showTimerTraceQr(activity, body)
     }
 }

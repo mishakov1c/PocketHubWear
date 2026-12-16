@@ -25,6 +25,39 @@ hook = "        super.onCreate(savedInstanceState)\n"
 if s.count(hook) != 1:
     raise SystemExit("unexpected activity entry")
 fixture = '''
+        intent.getStringExtra("phwSyntheticTraceOperation")?.let { action ->
+            Thread {
+                check(packageName == "dev.mishakov.pockethub.upgradelab")
+                val traceFile = java.io.File(noBackupFilesDir, "timer-audio-trace-v1.txt")
+                when (action) {
+                    "seed" -> {
+                        check(!traceFile.exists())
+                        TimerTrace.begin(this)
+                        repeat(40) { i ->
+                            TimerTrace.record(this, TimerTrace.Event.TICK,
+                                "kind=TABATA r=${1 + i / 5} phase=WORK left=1000 cue=THREE late=${300 + i} cpuLate=5 screen=false/1")
+                        }
+                        TimerTrace.record(this, TimerTrace.Event.AUDIO, "track start sample")
+                        TimerTrace.record(this, TimerTrace.Event.END, "track marker done")
+                        TimerTrace.record(this, TimerTrace.Event.AUDIO, "write failed=3")
+                        TimerTrace.record(this, TimerTrace.Event.SKIP, "wake stale")
+                        TimerTrace.stop(this)
+                        repeat(100) {
+                            if (!traceFile.isFile || !traceFile.readText().contains("wake stale")) Thread.sleep(50)
+                        }
+                    }
+                    "verify" -> Unit
+                    else -> error("not a synthetic trace operation")
+                }
+                val report = TimerTrace.report(this)
+                check(traceFile.isFile && traceFile.readText() == report)
+                check(report.lineSequence().count { " TICK kind=TABATA " in it } == 40)
+                check(report.contains("wake stale") && report.contains("marker done"))
+                val digest = java.security.MessageDigest.getInstance("SHA-256").digest(report.encodeToByteArray())
+                    .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+                android.util.Log.i("PHWEmulatorFixture", "TRACE-HASH " + digest)
+            }.start()
+        }
         intent.getStringExtra("phwSyntheticWalletOperation")?.let { action ->
             Thread {
                 check(packageName == "dev.mishakov.pockethub.upgradelab")

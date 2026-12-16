@@ -1,3 +1,8 @@
+## 0.1.0-beta.11 diagnostic
+
+- The audio-diagnostics QR is fitted inside the round screen, with integer-sized modules and a quiet zone. The first page alone includes a compact scheduling/playback diagnostic summary.
+- Captured beta.10 traces remain in place. Do not start a fresh capture or clear the log before exporting the trace already collected. Timer cues and log contents did not change.
+
 ## 0.1.0-beta.10 diagnostic
 
 - Adds a local, optional Tabata/watch audio trace to diagnose missed cues on real devices. Playback timing is unchanged from beta.9; no hardware fix is claimed.
