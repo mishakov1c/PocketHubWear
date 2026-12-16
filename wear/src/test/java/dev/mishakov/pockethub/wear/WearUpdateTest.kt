@@ -125,13 +125,13 @@ class WearUpdateTest {
             r.also { calls.add(it) }
         }
         val release = requireNotNull(test.check(now, ru))
-        assertEquals(1, calls.size)
+        assertEquals(2, calls.size)
         val root = directory.newFolder()
         val file = test.download(release, root)
         assertArrayEquals(fake, file.readBytes())
         assertTrue(calls.all { it.closed })
         assertEquals("https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0-beta.4/PocketHubWear-0.1.0-beta.4.apk",
-            calls[1].url.toString())
+            calls[2].url.toString())
         assertTrue(file.delete())
 
         for (blocked in listOf(foreign, "http://release-assets.githubusercontent.com/apk",
