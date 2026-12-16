@@ -171,7 +171,8 @@ class TimerServiceTest {
         val pending = checkNotNull(first.operation)
         val scheduled = checkNotNull(TimerWake.read(shadowOf(pending).savedIntent))
         assertEquals(TimerKind.TABATA, scheduled.kind)
-        assertEquals(5_500L, scheduled.atMs - SystemClock.elapsedRealtime())
+        // The OS scheduler is anchored to session start, not test fixture setup duration.
+        assertEquals(5_500L, scheduled.atMs - requireNotNull(bank[TimerKind.TABATA]).anchorMs)
         advance(1_000)
         assertFalse(ShadowPowerManager.getLatestWakeLock()?.isHeld ?: false)
         ui.pause().stop().destroy()
