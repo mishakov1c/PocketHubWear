@@ -103,8 +103,11 @@ probe_notice() {
   local id="$1" expected="$2" invoke="${3:-false}"
   local result
   result=$(a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" \
-    --ei noticeId "$id" --ez invoke "$invoke")
+    --ei noticeId "$id")
   grep -F "data=\"$expected\"" <<<"$result"
+  if [[ "$invoke" == true ]]; then
+    a shell am start -W -n "$app/dev.mishakov.pockethub.wear.LabNoticeTap" --ei noticeId "$id"
+  fi
 }
 not_foreground() {
   local resumed
@@ -120,8 +123,8 @@ expect_timer() {
     if python3 - "$RUNNER_TEMP/wear-ongoing-ci.xml" "$label" <<'PY3'
 import sys, xml.etree.ElementTree as E
 nodes=list(E.parse(sys.argv[1]).iter("node"))
-assert any(n.get("resource-id","").endswith("/title") and n.get("text")==sys.argv[2] for n in nodes)
-assert any(n.get("resource-id","").endswith("/toggle") for n in nodes)
+assert any(n.get("resource-id","").endswith("/title") and n.get("text")==sys.argv[2] for n in nodes), [(n.get("resource-id"),n.get("text")) for n in nodes if n.get("text")]
+assert any(n.get("resource-id","").endswith("/toggle") for n in nodes), "Timer view missing toggle"
 PY3
     then return; fi
   done
