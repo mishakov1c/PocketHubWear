@@ -63,6 +63,10 @@
         <Button
             android:id="@+id/update_github"
             style="@style/MenuButton"
-            android:text="@string/update_github" />
+            android:text="@string/update_github" />        <Button
+            android:id="@+id/audio_trace"
+            style="@style/HomeButton"
+            android:text="@string/audio_trace_title" />
+
     </LinearLayout>
 </ScrollView>
