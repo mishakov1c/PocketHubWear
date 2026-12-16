@@ -102,12 +102,20 @@ launch_tap() {
 probe_notice() {
   local id="$1" expected="$2" invoke="${3:-false}"
   local result
-  result=$(a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" \
-    --ei noticeId "$id")
-  grep -F "data=\"$expected\"" <<<"$result"
-  if [[ "$invoke" == true ]]; then
-    a shell am start -W -n "$app/dev.mishakov.pockethub.wear.LabNoticeTap" --ei noticeId "$id"
-  fi
+  for i in {1..8}; do
+    result=$(a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" \
+      --ei noticeId "$id")
+    if grep -Fq "data=\"$expected\"" <<<"$result"; then
+      printf 'Notice id=%s observed=%s\n' "$id" "$expected"
+      if [[ "$invoke" == true ]]; then
+        a shell am start -W -n "$app/dev.mishakov.pockethub.wear.LabNoticeTap" --ei noticeId "$id"
+      fi
+      return
+    fi
+    sleep .5
+  done
+  printf 'Notice id=%s expected=%s actual=%s\n' "$id" "$expected" "$result" >&2
+  return 1
 }
 not_foreground() {
   local resumed
@@ -289,8 +297,13 @@ sleep 2
 not_foreground
 probe_notice 711 present true
 expect_timer Tabata
-tapid reset
+echo 'Tabata exact pause screen reopened after Settings'
+if ! tapid reset; then
+  echo 'Reset control not found' >&2
+  exit 1
+fi
 probe_notice 711 absent
+echo 'Tabata RESET removed the paused continuation'
 a logcat -c
 sleep 5
 if logs | grep -q 'CUE=.*TABATA'; then echo 'Unexpected duplicate after reset'; exit 1; fi
