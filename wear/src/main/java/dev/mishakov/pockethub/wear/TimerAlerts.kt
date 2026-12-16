@@ -86,6 +86,7 @@ internal class TimerAlerts(context: Context) {
         const val VOICE_RATE = 22_050
         // Alarm receiver and live service can each own TimerAlerts; audio is sequential on the main thread.
         var speechUntil = 0L
+        private var traceSequence = 0
         fun voiceMillis(bytes: ByteArray?) = (bytes?.size ?: 0) * 1_000L / (VOICE_RATE * 2L)
     }
     private val app = context.applicationContext
@@ -107,6 +108,16 @@ internal class TimerAlerts(context: Context) {
         }
         val speech = requestedVoice?.let { offlineClip(it) }
         val buzz = cues.filterKeys { settings.getValue(it).vibration }.values.maxOrNull()?.pattern
+        val tracing = TimerTrace.enabled(app)
+        if (tracing) {
+            val cue = cues[TimerKind.TABATA] ?: cues[TimerKind.POMODORO]
+            val quietBoundary = canUseVoice && cues[TimerKind.TABATA] == Chime.ZERO
+            TimerTrace.record(app, TimerTrace.Event.ROUTE,
+                "cue=$cue sound=${sound != null} haptic=${buzz != null} next=$voicePhase clip=${speech != null} quietEdge=$quietBoundary")
+            if (sound == null) TimerTrace.record(app, TimerTrace.Event.SKIP, "audio ${if (quietBoundary) "voice-edge" else "muted-or-absent"}")
+            if (sound != null && SystemClock.elapsedRealtime() < speechUntil)
+                TimerTrace.record(app, TimerTrace.Event.SKIP, "audio voice-in-flight")
+        }
         if (sound == null && buzz == null) return
         val tail = maxOf(sound?.duration ?: 0L, buzz?.duration ?: 0L, voiceMillis(speech)) + 300L
         val lock = app.getSystemService(PowerManager::class.java)
@@ -117,6 +128,7 @@ internal class TimerAlerts(context: Context) {
         try {
             if (buzz != null) vibrate(buzz)
         } catch (_: RuntimeException) {
+            if (tracing) TimerTrace.record(app, TimerTrace.Event.HAPTIC, "motor-error")
             // Optional motor unavailable or disabled by this device.
         }
         try {
@@ -129,6 +141,7 @@ internal class TimerAlerts(context: Context) {
                 }
             }
         } catch (_: RuntimeException) {
+            if (tracing) TimerTrace.record(app, TimerTrace.Event.AUDIO, "fallback-exception")
             // No working audio output. Do not cancel subsequent phases.
         }
     }
@@ -178,6 +191,8 @@ internal class TimerAlerts(context: Context) {
 
     private fun playPcm(pcm: ByteArray, duration: Long, pattern: Pattern, sampleRate: Int = 24_000): Boolean {
         var pending: AudioTrack? = null
+        var attempt = "build"
+        val traceId = if (TimerTrace.enabled(app)) ++traceSequence else 0
         try {
             val track = AudioTrack.Builder()
                 .setAudioAttributes(alarmAudio)
@@ -188,12 +203,40 @@ internal class TimerAlerts(context: Context) {
                 .setBufferSizeInBytes(pcm.size)
                 .build()
             pending = track
-            check(track.write(pcm, 0, pcm.size) == pcm.size)
+            attempt = "write"
+            val written = track.write(pcm, 0, pcm.size)
+            if (traceId != 0) TimerTrace.record(app, TimerTrace.Event.AUDIO,
+                "id=$traceId write=$written expected=${pcm.size} rate=$sampleRate hz=${pattern.hz}")
+            check(written == pcm.size)
+            val frames = pcm.size / 2
+            if (traceId != 0 && frames > 1) runCatching {
+                track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+                    override fun onMarkerReached(audio: AudioTrack) {
+                        TimerTrace.record(app, TimerTrace.Event.END, "id=$traceId marker head=${audio.playbackHeadPosition} target=$frames")
+                    }
+                    override fun onPeriodicNotification(audio: AudioTrack) = Unit
+                }, handler)
+                track.setNotificationMarkerPosition(frames - 1)
+            }
+            attempt = "play"
             track.play()
+            if (traceId != 0) runCatching {
+                val mgr = app.getSystemService(AudioManager::class.java)
+                TimerTrace.record(app, TimerTrace.Event.AUDIO,
+                    "id=$traceId start state=${track.playState} route=${track.routedDevice?.type ?: -1} alarmAudible=${!mgr.isStreamMute(AudioManager.STREAM_ALARM)}")
+            }
             check(track.playState == AudioTrack.PLAYSTATE_PLAYING)
-            handler.postDelayed({ track.release() }, duration + 250L)
+            handler.postDelayed({
+                if (traceId != 0) runCatching {
+                    val head = track.playbackHeadPosition
+                    TimerTrace.record(app, TimerTrace.Event.END,
+                        "id=$traceId release head=$head target=$frames ${if (head >= frames - 1) "consumed" else "short-or-unreported"}")
+                }
+                track.release()
+            }, duration + 250L)
             return true
         } catch (_: RuntimeException) {
+            if (traceId != 0) TimerTrace.record(app, TimerTrace.Event.AUDIO, "id=$traceId failed=$attempt")
             pending?.release()
             return false
         }
@@ -205,10 +248,12 @@ internal class TimerAlerts(context: Context) {
             // Some OEM drivers cannot play short static PCM. Stay on the user's alarm stream.
             val fallback = ToneGenerator(AudioManager.STREAM_ALARM, 80)
             handler.postDelayed({ fallback.release() }, pattern.duration + 250L)
-            fallback.startTone(
+            val started = fallback.startTone(
                 if (pattern.duration < 150) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_ACK,
                 pattern.duration.toInt()
             )
+            if (TimerTrace.enabled(app)) TimerTrace.record(app, TimerTrace.Event.AUDIO,
+                "tone-fallback accepted=$started millis=${pattern.duration} end=unobservable")
         }
     }
 }
