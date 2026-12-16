@@ -4,19 +4,19 @@
     {
       "assets": [
         {
-          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0-beta.8/PocketHubWear-0.1.0-beta.8.apk",
+          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0-beta.9/PocketHubWear-0.1.0-beta.9.apk",
           "content_type": "application/vnd.android.package-archive",
-          "digest": "sha256:415f94120e0c031c48664a43710310bc1745af3a916421bf44745df8f7b86685",
-          "name": "PocketHubWear-0.1.0-beta.8.apk",
+          "digest": "sha256:eddae34887f92e7ede641926f8ac13ba26322163dec193bb8326235b78f9429f",
+          "name": "PocketHubWear-0.1.0-beta.9.apk",
           "size": 8226435,
           "state": "uploaded"
         }
       ],
-      "body": "### ╨а╤Г╤Б╤Б╨║╨╕╨╣\n- ╨Т ╨в╨░╨▒╨░╤В╨╡ ╨╝╨╛╨╢╨╜╨╛ ╨▓╨║╨╗╤О╤З╨╕╤В╤М ╨│╨╛╨╗╨╛╤Б ╨Ф╨╝╨╕╤В╤А╨╕╤П: ┬л╨а╨░╨▒╨╛╤В╨░┬╗ ╨╕ ┬л╨Ю╤В╨┤╤Л╤Е┬╗ ╨▓ ╨╜╨░╤З╨░╨╗╨╡ ╤Н╤В╨░╨┐╨░, ╨▒╨╡╨╖ ╨╕╨╜╤В╨╡╤А╨╜╨╡╤В╨░ ╨╕ ╨┤╨░╨╢╨╡ ╨┐╤А╨╕ ╨▓╤Л╨║╨╗╤О╤З╨╡╨╜╨╜╨╛╨╝ ╤Н╨║╤А╨░╨╜╨╡. ╨Я╨╛ ╤Г╨╝╨╛╨╗╤З╨░╨╜╨╕╤О ╨▓╤Л╨║╨╗╤О╤З╨╡╨╜╨╛; ╨┐╨╡╤А╨╡╨║╨╗╤О╤З╨░╤В╨╡╨╗╤М ┬л╨У╨╛╨╗╨╛╤Б┬╗ ╨▓ ╨╜╨░╤Б╤В╤А╨╛╨╣╨║╨░╤Е ╨┐╤А╨╡╤Б╨╡╤В╨╛╨▓ ╨в╨░╨▒╨░╤В╤Л ╨┤╨╛╤Б╤В╤Г╨┐╨╡╨╜ ╨┐╤А╨╕ ╤А╤Г╤Б╤Б╨║╨╛╨╝ ╤П╨╖╤Л╨║╨╡ ╤З╨░╤Б╨╛╨▓.\n- ╨Т╨╕╨▒╤А╨░╤Ж╨╕╤П ╨╕ 3тАУ2тАУ1 ╨╛╤Б╤В╨░╨╗╨╕╤Б╤М. ╨Х╤Б╨╗╨╕ ╨╖╨▓╤Г╨║ ╨▓╤Л╨║╨╗╤О╤З╨╡╨╜, ╨│╨╛╨╗╨╛╤Б ╤В╨╛╨╢╨╡ ╨╝╨╛╨╗╤З╨╕╤В. ╨Я╨╛╨╝╨╛╨┤╨╛╤А╨╛ ╨╜╨╡ ╨╕╨╖╨╝╨╡╨╜╨╕╨╗╤Б╤П.\n- APK ╤В╨╛╨╗╤М╨║╨╛ ╨┤╨╗╤П ╤З╨░╤Б╨╛╨▓. ╨Ю╨▒╨╜╨╛╨▓╨╕╤В╨╡ ╨┐╨╛╨▓╨╡╤А╤Е beta.7 ╤З╨╡╤А╨╡╨╖ ┬л╨Ю ╨┐╤А╨╕╨╗╨╛╨╢╨╡╨╜╨╕╨╕ тЖТ ╨Я╤А╨╛╨▓╨╡╤А╨╕╤В╤М ╨╛╨▒╨╜╨╛╨▓╨╗╨╡╨╜╨╕╤П┬╗ ╨╕╨╗╨╕ ╤Г╤Б╤В╨░╨╜╨╛╨▓╨╕╤В╨╡ ╤Н╤В╨╛╤В APK, ╨╜╨╡ ╤Г╨┤╨░╨╗╤П╤П ╨┐╤А╨╕╨╗╨╛╨╢╨╡╨╜╨╕╨╡.\n\n### English\n- Optional offline Dmitri announcements at the start of work and rest in Tabata, including while the display is off. Available in Russian; off by default. Existing tones, countdown, vibration and Pomodoro are unchanged.\n- APK for watches only. Install over beta.7 without uninstalling.",
+      "body": "### ╨а╤Г╤Б╤Б╨║╨╕╨╣\n- ╨Я╤А╨╕ ╨▓╨║╨╗╤О╤З╤С╨╜╨╜╨╛╨╝ ╨│╨╛╨╗╨╛╤Б╨╡ ╨в╨░╨▒╨░╤В╨░ ╨┐╨╛╨┤╨░╤С╤В ╨║╨╛╤А╨╛╤В╨║╨╕╨╡ ╤Б╨╕╨│╨╜╨░╨╗╤Л ╨╜╨░ 3 ╨╕ 2. ╨Э╨░ 1 ╨Ф╨╝╨╕╤В╤А╨╕╨╣ ╨╛╨▒╤К╤П╨▓╨╗╤П╨╡╤В ╤Б╨╗╨╡╨┤╤Г╤О╤Й╨╕╨╣ ╤Н╤В╨░╨┐ (┬л╨а╨░╨▒╨╛╤В╨░┬╗ ╨╕╨╗╨╕ ┬л╨Ю╤В╨┤╤Л╤Е┬╗) ╨▓╨╝╨╡╤Б╤В╨╛ ╤Б╨╕╨│╨╜╨░╨╗╨░. ╨Э╨░ ╤Б╨░╨╝╨╛╨╣ ╨│╤А╨░╨╜╨╕╤Ж╨╡ ╤Н╤В╨░╨┐╨░ ╨▒╨╛╨╗╤М╤И╨╡ ╨╜╨╡╤В ╨▓╤В╨╛╤А╨╛╨│╨╛ ╨╖╨▓╤Г╨║╨░, ╨▓╨╕╨▒╤А╨░╤Ж╨╕╤П ╤Б╨╛╤Е╤А╨░╨╜╤П╨╡╤В╤Б╤П.\n- ╨Я╨╛╤Б╨╗╨╡ ╨┐╨╛╤Б╨╗╨╡╨┤╨╜╨╡╨╣ ╤А╨░╨▒╨╛╤В╤Л ╨╜╨╡╤В ╨╗╨╕╤И╨╜╨╡╨│╨╛ ┬л╨Ю╤В╨┤╤Л╤Е┬╗. ╨Я╤А╨╕ ╨▓╤Л╨║╨╗╤О╤З╨╡╨╜╨╜╨╛╨╣ ╨╛╨╖╨▓╤Г╤З╨║╨╡ ╨╛╨▒╤Л╤З╨╜╤Л╨╡ ╤Б╨╕╨│╨╜╨░╨╗╤Л, ╨Я╨╛╨╝╨╛╨┤╨╛╤А╨╛ ╨╕ ╨╜╨░╤Б╤В╤А╨╛╨╣╨║╨╕ ╨╜╨╡ ╨╝╨╡╨╜╤П╤О╤В╤Б╤П.\n- APK ╤В╨╛╨╗╤М╨║╨╛ ╨┤╨╗╤П ╤З╨░╤Б╨╛╨▓. ╨г╤Б╤В╨░╨╜╨░╨▓╨╗╨╕╨▓╨░╨╣╤В╨╡ ╨┐╨╛╨▓╨╡╤А╤Е beta.8, ╨╜╨╡ ╤Г╨┤╨░╨╗╤П╤П ╨┐╤А╨╕╨╗╨╛╨╢╨╡╨╜╨╕╨╡. ╨Я╤А╨╛╨▓╨╡╤А╨║╨░ ╨▓╤Б╨╡╨╣ ╤В╤А╨╡╨╜╨╕╤А╨╛╨▓╨║╨╕ ╤Б ╨┐╨╛╨│╨░╤И╨╡╨╜╨╜╤Л╨╝ ╤Н╨║╤А╨░╨╜╨╛╨╝ ╨┐╤А╨╛╨╣╨┤╨╡╨╜╨░ ╨╜╨░ ╤Н╨╝╤Г╨╗╤П╤В╨╛╤А╨╡; OnePlus Watch ╤В╤А╨╡╨▒╤Г╨╡╤В╤Б╤П ╨┐╤А╨╛╨▓╨╡╤А╨╕╤В╤М ╨╛╤В╨┤╨╡╨╗╤М╨╜╨╛.\n\n### English\n- Russian Tabata voice announces the real next phase instead of the one-second tone. No second tone at the phase boundary; vibration and the regular countdown with voice off remain unchanged.\n- No extra Rest announcement on finish. Update over beta.8 without uninstalling.",
       "draft": false,
       "prerelease": true,
-      "published_at": "2026-12-16T10:55:26Z",
-      "tag_name": "v0.1.0-beta.8"
+      "published_at": "2026-12-16T11:47:23Z",
+      "tag_name": "v0.1.0-beta.9"
     }
   ],
   "schema": 1
