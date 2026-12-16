@@ -63,7 +63,7 @@ class TimerService : Service() {
             if (!timers.isRunning(now)) {
                 val pulse = timers.drain(now)
                 store.clear()
-                TimerAlerts(context).play(pulse.cues)
+                TimerAlerts(context).play(pulse.cues, pulse.tabataVoicePhase)
                 return
             }
             releaseHandoff()
@@ -190,7 +190,7 @@ class TimerService : Service() {
                 }
             }
         }
-        alerts.play(pulse.cues)
+        alerts.play(pulse.cues, pulse.tabataVoicePhase)
         if (current == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             showing = null
