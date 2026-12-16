@@ -28,7 +28,7 @@ patch(src+"TimerAlerts.kt","            motor.vibrate(effect, alarmAudio)\n     
         }
         android.util.Log.i("PHWTimerLab", "HAPTIC_SUBMITTED hz=${pattern.hz}")""")
 patch(src+"TimerAlerts.kt","            track.play()","""            track.play()
-            android.util.Log.i("PHWTimerLab", "AUDIO_PLAY state=${track.playState} hz=${pattern.hz}")""")
+            android.util.Log.i("PHWTimerLab", "AUDIO_PLAY state=${track.playState} hz=${pattern.hz} millis=$duration rate=$sampleRate")""")
 
 patch(src+"TimerWake.kt", "        TimerWake.read(intent)?.let { TimerService.receiveWake(context.applicationContext, it) }", """        val power = context.getSystemService(android.os.PowerManager::class.java)
         val display = context.getSystemService(android.hardware.display.DisplayManager::class.java)
@@ -56,6 +56,14 @@ import androidx.wear.ongoing.OngoingActivity
 class LabNoticeProbe : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (context.packageName != "dev.mishakov.pockethub.timerlab") return
+        if (intent.getBooleanExtra("labVoiceOn", false)) {
+            val kind = TimerKind.TABATA
+            SignalOptions.read(context, kind).copy(voice = true).save(context, kind)
+            context.getSystemService(android.app.LocaleManager::class.java).applicationLocales =
+                android.os.LocaleList.forLanguageTags("ru")
+            resultData = "voice-opted-in"
+            return
+        }
         val id = intent.getIntExtra("noticeId", -1)
         if (id !in 710..712) return
         val notice = OngoingActivity.recoverOngoingActivity(context, id)

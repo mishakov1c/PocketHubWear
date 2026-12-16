@@ -337,3 +337,33 @@ not_foreground
 probe_notice 710 absent
 probe_notice 711 absent
 echo 'PASS: running and paused Ongoing Activity intents return to the correct timer after explicit invocation; Home/settings do not reopen it; RESET/END remove continuation.'
+
+# The earlier OFF regressions ran with the legacy default (voice disabled).
+start
+tapid first || true
+tapid reset || true
+a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez labVoiceOn true | grep -F 'data="voice-opted-in"'
+sleep 2
+start
+a logcat -c
+tapid second
+a shell input keyevent KEYCODE_HOME
+a shell input keyevent KEYCODE_SLEEP
+panel_off
+sleep 32
+logs >"$RUNNER_TEMP/tabata-voice.txt"
+python3 - "$RUNNER_TEMP/tabata-voice.txt" <<'PY4'
+import sys
+events=open(sys.argv[1]).read().splitlines()
+for duration in (963, 882):
+    got=[]
+    for i,line in enumerate(events):
+        if f"AUDIO_PLAY state=3 hz=1100 millis={duration} rate=22050" not in line:
+            continue
+        idx=max(j for j,e in enumerate(events[:i]) if " CUE=" in e)
+        assert "TABATA=ZERO" in events[idx] and "interactive=false display=1" in events[idx], events[idx]
+        assert any("HAPTIC_SUBMITTED hz=1100" in e for e in events[idx:i]), duration
+        got.append(line)
+    assert len(got)==1, (duration, got, events)
+print("PASS: approved Tabata Work and Rest clips submitted once each with display OFF; vibration retained.")
+PY4
