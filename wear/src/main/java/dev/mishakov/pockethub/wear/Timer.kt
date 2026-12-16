@@ -76,10 +76,13 @@ internal data class Running(val session: Session, val reading: Reading) {
 internal data class Pulse(val running: List<Running>, val cues: Map<TimerKind, Chime>) {
     val tabataVoicePhase: Phase?
         get() {
-            if (cues[TimerKind.TABATA] !in listOf(Chime.START, Chime.ZERO)) return null
-            val reading = running.firstOrNull { it.session.plan.kind == TimerKind.TABATA }?.reading ?: return null
-            // No speech for a delayed edge, a countdown, pause/resume, or a restored phase.
-            return reading.phase.takeIf { reading.phaseAgeMs < 1_000L && it in listOf(Phase.WORK, Phase.REST) }
+            if (cues[TimerKind.TABATA] != Chime.ONE) return null
+            val item = running.firstOrNull { it.kind == TimerKind.TABATA } ?: return null
+            val reading = item.reading
+            // Speak once in a fresh final-second slot, never replay at or after the edge.
+            if (reading.remainingMs !in 700L..1_000L) return null
+            val next = item.session.plan.sample(reading.phaseStartMs + reading.phaseAgeMs + reading.remainingMs)
+            return next.phase.takeIf { it == Phase.WORK || it == Phase.REST }
         }
 }
 
