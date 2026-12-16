@@ -41,6 +41,8 @@ patch(src+"Timer.kt", "TABATA_8(TimerKind.TABATA, 8, 20, 10)", "TABATA_8(TimerKi
 manifest="wear/src/main/AndroidManifest.xml"
 patch(manifest, "</application>", """
         <receiver android:name=".LabNoticeProbe" android:exported="true" />
+        <activity android:name=".LabNoticeTap" android:exported="true"
+            android:taskAffinity="dev.mishakov.pockethub.timerlab.noticetap" />
     </application>""")
 (out/(src+"LabNoticeProbe.kt")).write_text("""
 package dev.mishakov.pockethub.wear
@@ -58,9 +60,26 @@ class LabNoticeProbe : BroadcastReceiver() {
         if (id !in 710..712) return
         val notice = OngoingActivity.recoverOngoingActivity(context, id)
         resultData = if (notice == null) "absent" else "present"
-        if (intent.getBooleanExtra("invoke", false) && notice != null) {
-            notice.touchIntent.send()
-        }
+    }
+}
+
+/** The shell explicitly opens this visible lab surface as a simulated user action. */
+class LabNoticeTap : android.app.Activity() {
+    override fun onCreate(state: android.os.Bundle?) {
+        super.onCreate(state)
+        if (packageName != "dev.mishakov.pockethub.timerlab") { finish(); return }
+        val id = intent.getIntExtra("noticeId", -1)
+        val notice = if (id in 710..712) OngoingActivity.recoverOngoingActivity(this, id) else null
+        if (notice != null) {
+            val options = android.app.ActivityOptions.makeBasic()
+            if (android.os.Build.VERSION.SDK_INT >= 34) options.setPendingIntentBackgroundActivityStartMode(
+                android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            // Foreground, explicit user stand-in. Never available in the release APK.
+            window.decorView.postDelayed({
+                notice.touchIntent.send(this, 0, null, null, null, null, options.toBundle())
+                finish()
+            }, 400)
+        } else finish()
     }
 }
 """)
