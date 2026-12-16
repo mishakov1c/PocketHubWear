@@ -66,7 +66,7 @@ build() {
 old="$RUNNER_TEMP/pockethubwear-previous-source"
 git clone --depth 1 --branch v0.1.0-beta.6 \
   https://github.com/mishakov1c/PocketHubWear.git "$old"
-test "$(git -C "$old" rev-parse HEAD)" = 5b19636fd4e578cd8cb05588d75d5bdd810436f8
+test "$(git -C "$old" rev-parse HEAD)" = 71234d31a6f9b51653c958eacc04d6adc9d1a31f
 (cd "$old"; python3 ci/wear-upgrade-fixtures.py "$lab/previous")
 (cd "$lab/previous"; build "$lab/first.apk")
 build "$lab/next.apk"
@@ -100,12 +100,12 @@ verify() {
   a logcat -d -s AndroidRuntime:E
   return 1
 }
-verify seed 5
-verify verify 5
+verify seed 6
+verify verify 6
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
 a shell dumpsys package "$app" | grep -E 'versionCode=6([^0-9]|$)'
-verify verify 6
-verify clear 6
-verify verify-empty 6
+verify verify 7
+verify clear 7
+verify verify-empty 7
 echo 'API 36 Wear: encrypted fixture survived process death and signed in-place update; clear persisted.'
