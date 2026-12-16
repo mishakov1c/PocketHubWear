@@ -24,6 +24,11 @@ class TimerService : Service() {
 
         fun sync(context: Context, kind: TimerKind) {
             val now = SystemClock.elapsedRealtime()
+            if (TimerTrace.enabled(context)) {
+                val view = timers[kind]?.read(now)
+                TimerTrace.record(context, TimerTrace.Event.SERVICE,
+                    "sync kind=$kind paused=${timers[kind]?.paused} phase=${view?.phase} round=${view?.round}")
+            }
             TimerNotice(context).paused(kind, timers[kind], now)
             live?.let { service ->
                 // User actions and alarm deliveries share the main thread.
@@ -47,8 +52,14 @@ class TimerService : Service() {
         }
 
         fun receiveWake(context: Context, plan: WakePlan) {
+            val trace = TimerTrace.enabled(context)
+            if (trace) TimerTrace.record(context, TimerTrace.Event.WAKE,
+                "kind=${plan.kind} lateMs=${SystemClock.elapsedRealtime() - plan.atMs} live=${live != null}")
             live?.let { service ->
-                if (service.alarm != plan) return
+                if (service.alarm != plan) {
+                    if (trace) TimerTrace.record(context, TimerTrace.Event.SKIP, "wake stale")
+                    return
+                }
                 service.wake.cancel(plan)
                 service.alarm = null
                 service.advance()
@@ -56,10 +67,14 @@ class TimerService : Service() {
             }
             val now = SystemClock.elapsedRealtime()
             val store = TimerCheckpointStore(context)
-            val saved = store.load(now)?.takeIf { it.alarm == plan } ?: return
+            val saved = store.load(now)?.takeIf { it.alarm == plan } ?: run {
+                if (trace) TimerTrace.record(context, TimerTrace.Event.SKIP, "wake checkpoint-rejected")
+                return
+            }
             // Checkpoint recovery is possible only from our non-exported scheduled receiver.
             TimerWake(context).cancel(plan)
             timers.restore(saved.sessions, saved.sampledAt)
+            if (trace) TimerTrace.record(context, TimerTrace.Event.SERVICE, "restore sessions=${saved.sessions.size}")
             if (!timers.isRunning(now)) {
                 val pulse = timers.drain(now)
                 store.clear()
@@ -98,7 +113,10 @@ class TimerService : Service() {
     }
 
     private val handler = Handler.createAsync(Looper.getMainLooper())
-    private val step = Runnable { advance() }
+    private val step = Runnable { advance(fromHandler = true) }
+    private var handlerDueElapsed = 0L
+    private var handlerDueUptime = 0L
+    private val tracedSlot = mutableMapOf<TimerKind, String>()
     private val alerts by lazy { TimerAlerts(applicationContext) }
     private val notices by lazy { TimerNotice(applicationContext) }
     private val wake by lazy { TimerWake(applicationContext) }
@@ -127,6 +145,7 @@ class TimerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.SERVICE, "create")
         live = this
         ContextCompat.registerReceiver(this, timeChange, IntentFilter(Intent.ACTION_TIME_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -144,11 +163,29 @@ class TimerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun advance(startedForeground: Boolean = false) {
+    private fun advance(startedForeground: Boolean = false, fromHandler: Boolean = false) {
         handler.removeCallbacks(step)
         val sampledAt = SystemClock.uptimeMillis()
         val now = SystemClock.elapsedRealtime()
         val pulse = timers.drain(now)
+        if (TimerTrace.enabled(this)) {
+            val power = getSystemService(PowerManager::class.java)
+            for (kind in TimerKind.entries) {
+                val session = timers[kind] ?: continue
+                if (session.paused) continue
+                val reading = session.read(now)
+                val cue = pulse.cues[kind]
+                val key = "${reading.round}:${reading.phase}:${reading.seconds}"
+                val previous = tracedSlot.put(kind, key)
+                if (cue != null || (key != previous && (reading.seconds <= 3 ||
+                        previous?.substringBeforeLast(':') != key.substringBeforeLast(':')))) {
+                    val elapsedLate = if (fromHandler) now - handlerDueElapsed else -1L
+                    val uptimeLate = if (fromHandler) sampledAt - handlerDueUptime else -1L
+                    TimerTrace.record(this, TimerTrace.Event.TICK,
+                        "kind=$kind r=${reading.round} phase=${reading.phase} left=${reading.remainingMs} cue=$cue vo=${pulse.tabataVoicePhase} late=$elapsedLate cpuLate=$uptimeLate screen=${power.isInteractive} idle=${power.isDeviceIdleMode}")
+                }
+            }
+        }
         val current = pulse.running.minByOrNull { it.reading.remainingMs }
         try {
             if (current != null) {
@@ -184,6 +221,8 @@ class TimerService : Service() {
                 cancelWake()
                 exactWake = wake.arm(nextAlarm)
                 alarm = nextAlarm
+                if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.ARMED,
+                    "kind=${nextAlarm.kind} inMs=${nextAlarm.atMs - now} exact=$exactWake")
                 if (!exactWake && !warned) {
                     warned = true
                     Toast.makeText(this, R.string.timer_inexact, Toast.LENGTH_LONG).show()
@@ -202,7 +241,11 @@ class TimerService : Service() {
             // for precision; denied exact access gets an awake fallback.
             pulse.running.filter {
                 !exactWake || it.kind == TimerKind.TABATA || it.reading.remainingMs <= COUNTDOWN_WAKE_LEAD_MS
-            }.minOfOrNull { it.untilCueMs }?.let { handler.postAtTime(step, sampledAt + it) }
+            }.minOfOrNull { it.untilCueMs }?.let {
+                handlerDueElapsed = now + it
+                handlerDueUptime = sampledAt + it
+                handler.postAtTime(step, handlerDueUptime)
+            }
         }
     }
 
@@ -215,6 +258,8 @@ class TimerService : Service() {
         if (heldUntil != null && phaseLock.isHeld) phaseLock.release()
         heldUntil = end
         if (end != null) phaseLock.acquire(end - now + 1_000L)
+        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.LEASE,
+            "countdown inMs=${end?.let { it - now + 1_000L } ?: 0L} held=${end != null && phaseLock.isHeld}")
     }
 
     private fun cancelWake() {
@@ -223,6 +268,7 @@ class TimerService : Service() {
     }
 
     override fun onDestroy() {
+        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.SERVICE, "destroy")
         handler.removeCallbacks(step)
         if (showing != null) stopForeground(STOP_FOREGROUND_REMOVE)
         unregisterReceiver(timeChange)
