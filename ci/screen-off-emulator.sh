@@ -99,6 +99,35 @@ launch_tap() {
   for i in $(seq 1 10); do start; tapid "$1" && return; sleep 3; done
   return 1
 }
+probe_notice() {
+  local id="$1" expected="$2" invoke="${3:-false}"
+  local result
+  result=$(a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" \
+    --ei noticeId "$id" --ez invoke "$invoke")
+  grep -F "data=\"$expected\"" <<<"$result"
+}
+not_foreground() {
+  local resumed
+  resumed=$(a shell dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity:' | head -1)
+  test -n "$resumed"
+  if grep -Fq "$app/" <<<"$resumed"; then echo "Timer unexpectedly refocused: $resumed"; return 1; fi
+}
+expect_timer() {
+  local label="$1"
+  for i in {1..5}; do
+    a shell uiautomator dump /sdcard/wear-ongoing-ci.xml >/dev/null || continue
+    a shell cat /sdcard/wear-ongoing-ci.xml >"$RUNNER_TEMP/wear-ongoing-ci.xml"
+    if python3 - "$RUNNER_TEMP/wear-ongoing-ci.xml" "$label" <<'PY3'
+import sys, xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter("node"))
+assert any(n.get("resource-id","").endswith("/title") and n.get("text")==sys.argv[2] for n in nodes)
+assert any(n.get("resource-id","").endswith("/toggle") for n in nodes)
+PY3
+    then return; fi
+  done
+  return 1
+}
+
 panel_off() {
   local snapshot="${RUNNER_TEMP}/wear-display-state.txt"
   for i in $(seq 1 22); do
@@ -163,9 +192,24 @@ PY2
 logs | grep 'AUDIO_PLAY state=3 hz=990'
 logs | grep 'HAPTIC_SUBMITTED hz=990'
 wake
-start
+sleep 2
+not_foreground
+probe_notice 710 present true
+expect_timer Pomodoro
+tapid toggle
+probe_notice 712 present
+a shell input keyevent KEYCODE_HOME
+sleep 2
+not_foreground
+probe_notice 712 present true
+expect_timer Pomodoro
+a shell input keyevent KEYCODE_SLEEP
+panel_off
+a shell input keyevent KEYCODE_WAKEUP
+expect_timer Pomodoro
 # Reset the Pomodoro before running Tabata, avoiding cue coalescing.
-tapid reset || { tapid second; tapid reset; }
+tapid reset
+probe_notice 712 absent
 a shell input keyevent KEYCODE_BACK
 a logcat -c
 launch_tap first
@@ -209,7 +253,26 @@ tapid toggle || { tapid first; tapid toggle; }
 a logcat -c
 sleep 8
 if logs | grep -q 'CUE=.*TABATA'; then echo 'Unexpected duplicate while paused'; exit 1; fi
+probe_notice 711 present
+a shell am start -W -a android.settings.SETTINGS >/dev/null
+sleep 2
+not_foreground
+probe_notice 711 present true
+expect_timer Tabata
 tapid reset
+probe_notice 711 absent
 a logcat -c
 sleep 5
 if logs | grep -q 'CUE=.*TABATA'; then echo 'Unexpected duplicate after reset'; exit 1; fi
+
+# The lab-only first preset runs exactly one short work interval. END must
+# remove any ongoing affordance, even if the user is on Home.
+tapid first
+probe_notice 710 present
+a shell input keyevent KEYCODE_HOME
+sleep 24
+a shell input keyevent KEYCODE_WAKEUP
+not_foreground
+probe_notice 710 absent
+probe_notice 711 absent
+echo 'PASS: running and paused Ongoing Activity intents return to the correct timer after explicit invocation; Home/settings do not reopen it; RESET/END remove continuation.'
