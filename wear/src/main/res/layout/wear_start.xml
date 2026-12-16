@@ -66,5 +66,10 @@
                 android:src="@drawable/buzz"
                 android:layout_marginStart="@dimen/action_gap" />
         </LinearLayout>
+        <Button
+            android:id="@+id/voice_phases"
+            style="@style/HomeButton"
+            android:text="@string/voice_phases"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>
