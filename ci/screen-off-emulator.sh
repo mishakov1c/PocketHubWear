@@ -298,10 +298,17 @@ not_foreground
 probe_notice 711 present true
 expect_timer Tabata
 echo 'Tabata exact pause screen reopened after Settings'
-if ! tapid reset; then
-  echo 'Reset control not found' >&2
-  exit 1
-fi
+# A task brought through another activity can still be settling its window
+# when UiAutomator first sees its view. Require an actual app click before
+# judging the notification, and never tap a fresh preset after click delivery.
+clicked=false
+for i in {1..3}; do
+  sleep 1
+  if logs | grep -Fq 'RESET_CLICK kind=TABATA'; then clicked=true; break; fi
+  tapid reset || true
+done
+if logs | grep -Fq 'RESET_CLICK kind=TABATA'; then clicked=true; fi
+"$clicked"
 probe_notice 711 absent
 echo 'Tabata RESET removed the paused continuation'
 a logcat -c
