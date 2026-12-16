@@ -62,3 +62,7 @@
 - **PW-003 — карты.** Передача с телефона и отображение на часах при
   обычном использовании подтверждены в beta.1. Проверка считывания на кассе
   остаётся ручной. В beta.2 постоянного хранения не было.
+
+### Audio diagnosis on OnePlus Watch 4
+
+- Reproduce screen-off missing cues with opt-in local beta.10 trace and compare cue deadlines and PCM playback-head evidence. Leave open until the real-watch acceptance succeeds.
