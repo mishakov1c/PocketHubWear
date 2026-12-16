@@ -57,7 +57,8 @@ class WearActivity : Activity() {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback
             )
         }
-        val initial = if (savedInstanceState == null) TimerNotice.target(intent)
+        val initial = if (savedInstanceState == null)
+            TimerNotice.activeTarget(intent, timers, SystemClock.elapsedRealtime())
             else TimerKind.entries.find { it.name == savedInstanceState.getString(SELECTED_MODE) }
         show(initial)
         if (savedInstanceState != null && initial != null && timers[initial] == null)
@@ -66,11 +67,9 @@ class WearActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val target = TimerNotice.target(intent) ?: return
-        if (timers[target] != null) {
-            wallet.homeShown()
-            show(target)
-        }
+        val target = TimerNotice.activeTarget(intent, timers, SystemClock.elapsedRealtime()) ?: return
+        wallet.homeShown()
+        show(target)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
