@@ -116,6 +116,7 @@ class WearUpdateTest {
         val calls = mutableListOf<Response>()
         val test = GitHubWearUpdates(nanoTime = { 0L }) { url ->
             val r = when (url.host) {
+                "raw.githubusercontent.com" -> Response(url, code = 404)
                 "api.github.com" -> Response(url, feed(row("0.1.0-beta.4")).encodeToByteArray())
                 "github.com" -> Response(url, code = 302, location = "https://release-assets.githubusercontent.com/test-signed-asset")
                 "release-assets.githubusercontent.com" -> Response(url, fake)
@@ -162,6 +163,23 @@ class WearUpdateTest {
         val slow = GitHubWearUpdates(nanoTime = { nano.also { nano += 40_000_000_000L } }) { Response(it, fake) }
         assertTrue(runCatching { slow.download(candidate, root) }.isFailure)
         assertEquals(0, root.list().orEmpty().size)
+    }
+
+    @Test fun staticFeedSucceedsEvenWhenGitHubApiQuotaIsExhausted() {
+        var apiRequests = 0
+        val source = GitHubWearUpdates(nanoTime = { 0L }) { url ->
+            when (url.host) {
+                "raw.githubusercontent.com" -> {
+                    assertTrue(url.path.endsWith("/update-feed/beta.json"))
+                    val body = JSONObject().put("schema", 1).put("channel", "beta")
+                        .put("releases", JSONArray().put(row("0.1.0-beta.7")))
+                    Response(url, body.toString().encodeToByteArray())
+                }
+                else -> { apiRequests++; Response(url, code = 429) }
+            }
+        }
+        assertEquals("0.1.0-beta.7", source.check(version("0.1.0-beta.6"), en)?.name)
+        assertEquals(0, apiRequests)
     }
 
     private fun apk(
