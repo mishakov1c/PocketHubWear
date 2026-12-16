@@ -58,6 +58,19 @@ import androidx.wear.ongoing.OngoingActivity
 class LabNoticeProbe : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (context.packageName != "dev.mishakov.pockethub.timerlab") return
+        if (intent.getBooleanExtra("labTraceRead", false)) {
+            val trace = TimerTrace.report(context)
+            val lines = trace.lines()
+            fun counted(piece: String) = lines.count { piece in it }
+            resultData = "tick=${counted(" TICK ")} route=${counted(" ROUTE ")} wake=${counted(" WAKE ")} " +
+                "write=${counted(" write=")} start=${counted(" start state=")} release=${counted(" release head=")}"
+            return
+        }
+        if (intent.getBooleanExtra("labTraceBegin", false)) {
+            TimerTrace.begin(context)
+            resultData = "trace-opted-in"
+            return
+        }
         if (intent.getBooleanExtra("labVoiceOn", false)) {
             val kind = TimerKind.TABATA
             SignalOptions.read(context, kind).copy(voice = true).save(context, kind)
