@@ -98,6 +98,7 @@ class WearActivity : Activity() {
     }
 
     override fun onResume() {
+        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.ACTIVITY, "resume mode=$mode")
         super.onResume()
         visible = true
         ambient.moveTo(Lifecycle.State.RESUMED)
@@ -113,6 +114,7 @@ class WearActivity : Activity() {
     }
 
     override fun onPause() {
+        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.ACTIVITY, "pause mode=$mode")
         visible = false
         handler.removeCallbacks(tick)
         ambient.moveTo(Lifecycle.State.STARTED)
@@ -122,6 +124,7 @@ class WearActivity : Activity() {
     }
 
     override fun onStop() {
+        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.ACTIVITY, "stop mode=$mode")
         about.onStop()
         ambient.moveTo(Lifecycle.State.CREATED)
         super.onStop()
@@ -184,11 +187,14 @@ class WearActivity : Activity() {
                 setContentView(R.layout.timer)
                 requireViewById<TextView>(R.id.title).setText(kind.label())
                 requireViewById<ImageButton>(R.id.toggle).setOnClickListener {
+                    if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.PAUSE,
+                        "toggle kind=$kind wasPaused=${timers[kind]?.paused} restart=${previous[kind]?.finished == true}")
                     timers.toggle(kind, SystemClock.elapsedRealtime(), restart = previous[kind]?.finished == true)
                     TimerService.sync(this, kind)
                     render()
                 }
                 requireViewById<ImageButton>(R.id.reset).setOnClickListener {
+                    if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.RESET, "kind=$kind")
                     timers.reset(kind)
                     TimerService.sync(this, kind)
                     previous.remove(kind)
@@ -276,6 +282,8 @@ class WearActivity : Activity() {
     }
 
     private fun startPlan(plan: TimerPlan) {
+        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.START,
+            "kind=${plan.kind} rounds=${plan.rounds} prep=${plan.prepareSeconds} work=${plan.workSeconds} rest=${plan.restSeconds}")
         timers.start(plan, SystemClock.elapsedRealtime())
         TimerService.sync(this, plan.kind)
         show(plan.kind)
