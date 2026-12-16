@@ -94,4 +94,16 @@
     <string name="voice_phases">Phase voice</string>
     <string name="voice_phases_on">Voice on</string>
     <string name="voice_phases_off">Voice off</string>
+    <string name="audio_trace_title">Audio diagnostics</string>
+    <string name="audio_trace_running">Capture on · 30 min</string>
+    <string name="audio_trace_off">Audio capture is off</string>
+    <string name="audio_trace_start">Start capture</string>
+    <string name="audio_trace_stop">Stop capture</string>
+    <string name="audio_trace_view">View log</string>
+    <string name="audio_trace_share">Share text</string>
+    <string name="audio_trace_qr">Read with phone (QR)</string>
+    <string name="audio_trace_clear">Clear log</string>
+    <string name="audio_trace_empty">No audio events yet</string>
+    <string name="audio_trace_prev">Back</string>
+    <string name="audio_trace_next">Next</string>
 </resources>
