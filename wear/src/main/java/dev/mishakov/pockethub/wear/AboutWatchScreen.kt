@@ -293,6 +293,7 @@ internal class AboutWatchScreen(
     private fun render() {
         if (!active || !resumed || activity.isFinishing) return
         activity.setContentView(R.layout.wear_about)
+        activity.requireViewById<Button>(R.id.audio_trace).setOnClickListener { TimerTrace.show(activity) }
         val current = runCatching { installer.installedVersion }.getOrDefault("").ifBlank { "—" }
         activity.requireViewById<TextView>(R.id.about_current).text = activity.getString(R.string.update_version, current)
         val release = candidate
