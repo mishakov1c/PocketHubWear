@@ -97,7 +97,7 @@ class TimerPresenceTest {
         ui.pause().stop().destroy()
     }
 
-    @Test fun pausedShortcutHasNoOngoingAndNeverResumesWithoutTheUser() {
+    @Test fun pausedOngoingHasFrozenStatusAndNeverResumesWithoutTheUser() {
         val ui = Robolectric.buildActivity(WearActivity::class.java).setup()
         val activity = ui.get()
         activity.press(R.id.first)
@@ -107,14 +107,22 @@ class TimerPresenceTest {
         advance(2_000)
         activity.press(R.id.toggle)
         service.destroy()
-        assertNull(OngoingActivity.recoverOngoingActivity(app))
+        val pausedId = TimerNotice.pausedId(TimerKind.TABATA)
+        val ongoing = requireNotNull(OngoingActivity.recoverOngoingActivity(app, pausedId))
+        assertEquals(pausedId, ongoing.notificationId)
+        val timestamp = SystemClock.elapsedRealtime()
+        assertEquals("На паузе · 00:08", ongoing.status!!.getText(app, timestamp).toString())
+        assertEquals(ongoing.status!!.getText(app, timestamp).toString(),
+            ongoing.status!!.getText(app, timestamp + 12_000).toString())
         val paused = manager.activeNotifications.single().notification
-        assertEquals(0, paused.flags and Notification.FLAG_ONGOING_EVENT)
+        assertNotEquals(0, paused.flags and Notification.FLAG_ONGOING_EVENT)
+        assertNull(paused.fullScreenIntent)
         assertEquals(0, paused.flags and Notification.FLAG_AUTO_CANCEL)
         assertEquals("На паузе · 00:08", paused.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
         ui.pause().stop().destroy()
         advance(12_000)
-        val reopen = shadowOf(paused.contentIntent).savedIntent
+        assertNull(shadowOf(app).nextStartedActivity)
+        val reopen = shadowOf(ongoing.touchIntent).savedIntent
         val ui2 = Robolectric.buildActivity(WearActivity::class.java, reopen).setup()
         assertEquals("00:08", ui2.get().label(R.id.clock))
         assertTrue(timers[TimerKind.TABATA]!!.paused)
