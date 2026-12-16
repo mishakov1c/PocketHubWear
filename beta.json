@@ -1,0 +1,23 @@
+{
+  "channel": "beta",
+  "releases": [
+    {
+      "assets": [
+        {
+          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0-beta.7/PocketHubWear-0.1.0-beta.7.apk",
+          "content_type": "application/vnd.android.package-archive",
+          "digest": "sha256:fdf82057d5b20403b1a2f94f11f28ab0c48b45ea57dcea4fcfb5035cfa05d0ff",
+          "name": "PocketHubWear-0.1.0-beta.7.apk",
+          "size": 8160685,
+          "state": "uploaded"
+        }
+      ],
+      "body": "### ╨а╤Г╤Б╤Б╨║╨╕╨╣\n- ╨Я╤А╨╛╨▓╨╡╤А╨║╨░ ╨╛╨▒╨╜╨╛╨▓╨╗╨╡╨╜╨╕╨╣ ╤Б╨╜╨░╤З╨░╨╗╨░ ╤З╨╕╤В╨░╨╡╤В ╤Б╤В╨░╤В╨╕╤З╨╡╤Б╨║╨╕╨╣ ╨║╨░╤В╨░╨╗╨╛╨│ ╨╕ ╨▒╨╛╨╗╤М╤И╨╡ ╨╜╨╡ ╨╖╨░╨▓╨╕╤Б╨╕╤В ╨╛╤В ╨╗╨╕╨╝╨╕╤В╨░ GitHub API, ╨║╨╛╨│╨┤╨░ ╨║╨░╤В╨░╨╗╨╛╨│ ╨┤╨╛╤Б╤В╤Г╨┐╨╡╨╜.\n- APK ╤В╨╛╨╗╤М╨║╨╛ ╨┤╨╗╤П ╤З╨░╤Б╨╛╨▓. ╨Х╤Б╨╗╨╕ beta.6 ╤Г╨╢╨╡ ╨┐╨╛╨║╨░╨╖╤Л╨▓╨░╨╡╤В ╨╗╨╕╨╝╨╕╤В, ╤Б╨║╨░╤З╨░╨╣╤В╨╡ ╤Н╤В╨╛╤В APK ╨╕ ╤Г╤Б╤В╨░╨╜╨╛╨▓╨╕╤В╨╡ ╨┐╨╛╨▓╨╡╤А╤Е beta.6, ╨╜╨╡ ╤Г╨┤╨░╨╗╤П╤П ╨┐╤А╨╕╨╗╨╛╨╢╨╡╨╜╨╕╨╡. ╨Ф╨░╨╗╤М╤И╨╡ ╨╛╨▒╨╜╨╛╨▓╨╗╨╡╨╜╨╕╤П ╨╝╨╛╨╢╨╜╨╛ ╨┐╤А╨╛╨▓╨╡╤А╤П╤В╤М ╤З╨╡╤А╨╡╨╖ ┬л╨Ю ╨┐╤А╨╕╨╗╨╛╨╢╨╡╨╜╨╕╨╕┬╗.\n\n### English\n- Update checks use a static channel feed first, so GitHub API quota does not affect checks while the feed is available.\n- This APK is for watches only. If beta.6 is rate-limited, install this APK over beta.6 without uninstalling. Use About to check for future updates.",
+      "draft": false,
+      "prerelease": true,
+      "published_at": "2026-12-16T09:52:30Z",
+      "tag_name": "v0.1.0-beta.7"
+    }
+  ],
+  "schema": 1
+}
