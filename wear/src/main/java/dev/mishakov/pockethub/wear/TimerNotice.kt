@@ -22,7 +22,7 @@ internal fun Phase.label() = when (this) {
     Phase.FINISHED -> R.string.finished
 }
 
-/** One local notification for running sessions; paused sessions have a dismissible shortcut. */
+/** Ongoing surfaces for running or paused timers; only a user tap opens the timer. */
 internal class TimerNotice(private val app: Context) {
     private val manager = app.getSystemService(NotificationManager::class.java)
 
@@ -31,6 +31,11 @@ internal class TimerNotice(private val app: Context) {
         private const val CHANNEL = "timer_status"
         private const val OPEN = "dev.mishakov.pockethub.wear.OPEN_TIMER."
         fun target(intent: Intent?) = TimerKind.entries.find { intent?.action == OPEN + it.name }
+
+        fun activeTarget(intent: Intent?, timers: TimerBank, now: Long) =
+            target(intent)?.takeIf { kind -> timers[kind]?.read(now)?.finished == false }
+
+        fun pausedId(kind: TimerKind) = ID + 1 + kind.ordinal
 
         fun open(context: Context, kind: TimerKind): PendingIntent =
             PendingIntent.getActivity(context, ID + kind.ordinal,
@@ -71,6 +76,7 @@ internal class TimerNotice(private val app: Context) {
         // System surfaces count down against elapsedRealtime, even when our view is asleep.
         // The user, never the service, opens this intent. No fullscreen or wake-screen intent.
         OngoingActivity.Builder(app, ID, notification)
+            .setOngoingActivityId(ID)
             .setStaticIcon(R.drawable.timer_status)
             .setTouchIntent(open(app, item.kind))
             .setTitle(app.getString(item.kind.label()))
@@ -83,15 +89,26 @@ internal class TimerNotice(private val app: Context) {
         return notification.build()
     }
 
-    fun finishing(): Notification = builder(TimerKind.TABATA, app.getString(R.string.finished)).build()
+    fun finishing(): Notification = builder(TimerKind.TABATA, app.getString(R.string.finished))
+        .setContentIntent(null)
+        .build()
 
     fun paused(kind: TimerKind, session: Session?, now: Long) {
-        val id = ID + 1 + kind.ordinal
-        if (session?.paused != true || !manager.areNotificationsEnabled()) {
+        val id = pausedId(kind)
+        if (session?.paused != true || session.read(now).finished || !manager.areNotificationsEnabled()) {
             manager.cancel(id)
             return
         }
         val text = app.getString(R.string.paused) + " · " + session.read(now).clock()
-        manager.notify(id, builder(kind, text).setShowWhen(false).build())
+        val notification = builder(kind, text).setShowWhen(false).setOngoing(true)
+        OngoingActivity.Builder(app, id, notification)
+            .setOngoingActivityId(id)
+            .setStaticIcon(R.drawable.timer_status)
+            .setTouchIntent(open(app, kind))
+            .setTitle(app.getString(kind.label()))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setStatus(Status.Builder().addTemplate(text).build())
+            .build().apply(app)
+        manager.notify(id, notification.build())
     }
 }
