@@ -73,7 +73,15 @@ internal data class Running(val session: Session, val reading: Reading) {
         else -> checkNotNull(reading.nextTickMs)
     }
 }
-internal data class Pulse(val running: List<Running>, val cues: Map<TimerKind, Chime>)
+internal data class Pulse(val running: List<Running>, val cues: Map<TimerKind, Chime>) {
+    val tabataVoicePhase: Phase?
+        get() {
+            if (cues[TimerKind.TABATA] !in listOf(Chime.START, Chime.ZERO)) return null
+            val reading = running.firstOrNull { it.session.plan.kind == TimerKind.TABATA }?.reading ?: return null
+            // No speech for a delayed edge, a countdown, pause/resume, or a restored phase.
+            return reading.phase.takeIf { reading.phaseAgeMs < 1_000L && it in listOf(Phase.WORK, Phase.REST) }
+        }
+}
 
 /** Main-thread only. Rendering is read-only: only the foreground service drains the cue cursor. */
 internal class TimerBank {
