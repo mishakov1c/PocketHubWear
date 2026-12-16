@@ -104,7 +104,7 @@ verify seed 6
 verify verify 6
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=6([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=7([^0-9]|$)'
 verify verify 7
 verify clear 7
 verify verify-empty 7
