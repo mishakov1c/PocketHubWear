@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -83,6 +84,8 @@ private val alarmAudio by lazy {
 internal class TimerAlerts(context: Context) {
     private companion object {
         const val VOICE_RATE = 22_050
+        // Alarm receiver and live service can each own TimerAlerts; audio is sequential on the main thread.
+        var speechUntil = 0L
         fun voiceMillis(bytes: ByteArray?) = (bytes?.size ?: 0) * 1_000L / (VOICE_RATE * 2L)
     }
     private val app = context.applicationContext
@@ -92,10 +95,15 @@ internal class TimerAlerts(context: Context) {
         if (cues.isEmpty()) return
         val settings = cues.keys.associateWith { SignalOptions.read(app, it) }
         // Simultaneous phases: independently choose the strongest requested cue on each channel.
-        val soundEntry = cues.entries.filter { settings.getValue(it.key).sound }.maxByOrNull { it.value }
+        val canUseVoice = settings[TimerKind.TABATA]?.voice == true &&
+            app.resources.configuration.locales[0]?.language == "ru"
+        val soundEntry = cues.entries.filter {
+            settings.getValue(it.key).sound &&
+                !(canUseVoice && it.key == TimerKind.TABATA && it.value == Chime.ZERO)
+        }.maxByOrNull { it.value }
         val sound = soundEntry?.value?.pattern
         val requestedVoice = voicePhase.takeIf {
-            soundEntry?.key == TimerKind.TABATA && settings.getValue(TimerKind.TABATA).voice
+            soundEntry?.key == TimerKind.TABATA && canUseVoice
         }
         val speech = requestedVoice?.let { offlineClip(it) }
         val buzz = cues.filterKeys { settings.getValue(it).vibration }.values.maxOrNull()?.pattern
@@ -112,10 +120,13 @@ internal class TimerAlerts(context: Context) {
             // Optional motor unavailable or disabled by this device.
         }
         try {
-            if (sound != null) {
-                // No synthesized jobs or asynchronous queue: if playback is not ready, use the ordinary cue.
-                if (speech == null || !playPcm(speech, voiceMillis(speech), sound, VOICE_RATE))
+            if (sound != null && SystemClock.elapsedRealtime() >= speechUntil) {
+                // No queue, no boundary replay, and a simultaneous tone must not interrupt a word.
+                if (speech != null && playPcm(speech, voiceMillis(speech), sound, VOICE_RATE)) {
+                    speechUntil = SystemClock.elapsedRealtime() + voiceMillis(speech) + 30L
+                } else {
                     tone(sound)
+                }
             }
         } catch (_: RuntimeException) {
             // No working audio output. Do not cancel subsequent phases.
