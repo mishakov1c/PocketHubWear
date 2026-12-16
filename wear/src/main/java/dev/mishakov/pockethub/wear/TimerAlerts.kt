@@ -147,8 +147,15 @@ internal class TimerAlerts(context: Context) {
         }
         return try {
             app.assets.open("voice/${language}_${name}.pcm").use { input ->
-                val clip = input.readNBytes(48_001)
-                clip.takeIf { it.size in 48..48_000 && it.size % 48 == 0 }
+                val bounded = ByteArray(48_001)
+                var size = 0
+                while (size < bounded.size) {
+                    val count = input.read(bounded, size, bounded.size - size)
+                    if (count < 0) break
+                    if (count == 0) return null
+                    size += count
+                }
+                if (size in 48..48_000 && size % 48 == 0) bounded.copyOf(size) else null
             }
         } catch (_: java.io.IOException) {
             null
