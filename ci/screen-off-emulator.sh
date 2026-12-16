@@ -92,6 +92,7 @@ for n in E.parse(sys.argv[1]).iter("node"):
 else: raise SystemExit(1)
 PY
   ) || return 1
+  printf 'Tap resource=%s with coordinates=%s\n' "$1" "$pos"
   a shell input tap $pos
 }
 launch_tap() {
@@ -295,9 +296,13 @@ probe_notice 711 present
 a shell am start -W -a android.settings.SETTINGS >/dev/null
 sleep 2
 not_foreground
+probe_notice 711 present
+a shell input keyevent KEYCODE_HOME
+sleep 2
+not_foreground
 probe_notice 711 present true
 expect_timer Tabata
-echo 'Tabata exact pause screen reopened after Settings'
+echo 'Tabata did not displace Settings; pause screen reopened via the indicator at Home'
 # A task brought through another activity can still be settling its window
 # when UiAutomator first sees its view. Require an actual app click before
 # judging the notification, and never tap a fresh preset after click delivery.
@@ -308,7 +313,13 @@ for i in {1..3}; do
   tapid reset || true
 done
 if logs | grep -Fq 'RESET_CLICK kind=TABATA'; then clicked=true; fi
-"$clicked"
+if [[ "$clicked" != true ]]; then
+  a shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
+  a shell dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity:' || true
+  cat "$RUNNER_TEMP/wear-timer-lab.xml"
+  echo 'Tabata RESET click was not delivered to the visible timer' >&2
+  exit 1
+fi
 probe_notice 711 absent
 echo 'Tabata RESET removed the paused continuation'
 a logcat -c
