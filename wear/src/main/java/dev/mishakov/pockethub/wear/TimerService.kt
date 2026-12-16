@@ -170,6 +170,8 @@ class TimerService : Service() {
         val pulse = timers.drain(now)
         if (TimerTrace.enabled(this)) {
             val power = getSystemService(PowerManager::class.java)
+            val screenState = getSystemService(android.hardware.display.DisplayManager::class.java)
+                ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.state ?: -1
             for (kind in TimerKind.entries) {
                 val session = timers[kind] ?: continue
                 if (session.paused) continue
@@ -182,7 +184,7 @@ class TimerService : Service() {
                     val elapsedLate = if (fromHandler) now - handlerDueElapsed else -1L
                     val uptimeLate = if (fromHandler) sampledAt - handlerDueUptime else -1L
                     TimerTrace.record(this, TimerTrace.Event.TICK,
-                        "kind=$kind r=${reading.round} phase=${reading.phase} left=${reading.remainingMs} cue=$cue vo=${pulse.tabataVoicePhase} late=$elapsedLate cpuLate=$uptimeLate screen=${power.isInteractive} idle=${power.isDeviceIdleMode}")
+                        "kind=$kind r=${reading.round} phase=${reading.phase} left=${reading.remainingMs} cue=$cue vo=${pulse.tabataVoicePhase} late=$elapsedLate cpuLate=$uptimeLate screen=${power.isInteractive}/$screenState idle=${power.isDeviceIdleMode}")
                 }
             }
         }
