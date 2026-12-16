@@ -4,19 +4,19 @@
     {
       "assets": [
         {
-          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0-beta.10/PocketHubWear-0.1.0-beta.10.apk",
+          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0-beta.11/PocketHubWear-0.1.0-beta.11.apk",
           "content_type": "application/vnd.android.package-archive",
-          "digest": "sha256:776276dc7b0d09f53e2eaddfb818b0e1056ee6d062367ffd31974274bca59976",
-          "name": "PocketHubWear-0.1.0-beta.10.apk",
-          "size": 8251011,
+          "digest": "sha256:625ffaa901f82df1d33678fec5ed013363b3a8c2b5d84fd51b260aa1682caef4",
+          "name": "PocketHubWear-0.1.0-beta.11.apk",
+          "size": 8259203,
           "state": "uploaded"
         }
       ],
-      "body": "### Русский\nДиагностическая бета для пропусков звука Табаты на OnePlus Watch 4. Звуки и расписание не менялись. На часах: «О приложении → Диагностика звука → Начать запись». Проведите одну тренировку с погасшим экраном, затем остановите запись и откройте «Прочитать телефоном (QR)» или поделитесь текстом, если этот пункт поддерживается часами. Запись выключена по умолчанию, ограничена 30 минутами и не содержит карт, учётных данных или аудиозаписи. APK только для часов.\n\n### English\nDiagnostic beta for intermittent Tabata cues on OnePlus Watch 4. Cue audio and timing are unchanged. On the watch, open About → Audio diagnostics → Start capture, run one session with the screen off, then stop and use Read with phone (QR) or Share text if available. Capture is off by default, limited to 30 minutes, and does not record cards, account details or audio. Watch-only APK.",
+      "body": "### Русский\nQR диагностики звука помещается внутри круглого экрана. Для начала достаточно считать или сфотографировать первую страницу: на ней сводка задержек таймера и работы звукового вывода. Подробный журнал по-прежнему доступен на часах.\nОбновитесь поверх beta.10, не удаляя приложение. Если запись уже сделана, не начинайте новую и не очищайте журнал: откройте «О приложении → Диагностика звука → Считать телефоном (QR)». Сам звук Табаты не менялся. APK только для часов.\n\n### English\nAudio diagnostics QR now fits within a round display. Start with the first page: it summarizes timing and sound output observations. The full trace is still available on the watch.\nUpdate in place from beta.10. Keep any existing recording: do not start a new capture or clear the log. Open About → Audio diagnostics → Read with phone (QR). Tabata sound behavior is unchanged. Watch-only APK.",
       "draft": false,
       "prerelease": true,
-      "published_at": "2026-12-16T12:59:06Z",
-      "tag_name": "v0.1.0-beta.10"
+      "published_at": "2026-12-16T13:45:35Z",
+      "tag_name": "v0.1.0-beta.11"
     }
   ],
   "schema": 1
