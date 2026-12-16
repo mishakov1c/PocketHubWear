@@ -413,3 +413,44 @@ assert counts["tick"]>=48 and counts["route"]>=48 and counts["wake"]>=1, counts
 assert counts["write"]>=47 and counts["start"]>=47 and counts["release"]>=47, counts
 print("PASS: enabled trace linked full session ticks and wakeups to PCM writes, starts, and release samples.")
 PY6
+
+# Genuine ON comparison. Only this disposable AVD's inactivity setting changes;
+# no display state is overridden or relabelled by the app or fixture.
+a shell settings put system screen_off_timeout 300000
+wake
+start
+tapid first || true
+tapid reset || true
+a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez labTraceBegin true | grep -F 'data="trace-opted-in"'
+tapid first
+tapid toggle
+tapid toggle
+tapid reset
+a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez labTraceRead true >"$RUNNER_TEMP/tabata-action-diagnostic.txt"
+grep -E 'toggle=[2-9][0-9]* reset=[1-9][0-9]*' "$RUNNER_TEMP/tabata-action-diagnostic.txt"
+a logcat -c
+a shell dumpsys display | grep -E 'mBaseDisplayInfo=.*state ON[,}]'
+tapid second
+sleep 163
+a shell dumpsys display | grep -E 'mBaseDisplayInfo=.*state ON[,}]'
+logs >"$RUNNER_TEMP/tabata-voice-on-panel.txt"
+python3 - "$RUNNER_TEMP/tabata-voice-on-panel.txt" <<'PY7'
+import re,sys
+blocks=[]
+for line in open(sys.argv[1]):
+    if " CUE=" in line or not blocks:
+        blocks.append([])
+    blocks[-1].append(line)
+timers=[b for b in blocks if " CUE=" in b[0] and "TABATA=" in b[0]]
+assert timers and all("interactive=true display=2" in b[0] for b in timers), timers
+spoken=[]
+for b in timers:
+    for line in b:
+        if "AUDIO_PLAY state=3 hz=880" in line and "rate=22050" in line:
+            assert "TABATA=ONE" in b[0], b
+            spoken.append(int(re.search(r"millis=(\d+)",line)[1]))
+assert spoken == [963,882]*7+[963], spoken
+assert sum("TABATA=FINISH" in b[0] for b in timers)==1, "Expected one finish"
+print("PASS: genuine display ON throughout complete 8-round session; 15 announcements, no repeated tail.")
+PY7
+a shell settings put system screen_off_timeout 15000
