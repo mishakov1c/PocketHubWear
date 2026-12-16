@@ -338,13 +338,38 @@ probe_notice 710 absent
 probe_notice 711 absent
 echo 'PASS: running and paused Ongoing Activity intents return to the correct timer after explicit invocation; Home/settings do not reopen it; RESET/END remove continuation.'
 
-# The earlier OFF regressions ran with the legacy default (voice disabled).
+# Before the 8-round voice pass, measure a whole legacy session with capture OFF.
+wake
+start
+tapid first || true
+tapid reset || true
+a logcat -c
+tapid second
+a shell input keyevent KEYCODE_HOME
+a shell input keyevent KEYCODE_SLEEP
+panel_off
+sleep 163
+logs >"$RUNNER_TEMP/tabata-off-full.txt"
+python3 - "$RUNNER_TEMP/tabata-off-full.txt" <<'PY5'
+import sys
+events=open(sys.argv[1]).read().splitlines()
+for hz,count in ((660,16),(784,16)):
+    assert sum("AUDIO_PLAY state=3 hz="+str(hz)+" " in line for line in events)==count
+for hz,millis,count in ((880,100,16),(1100,330,15)):
+    assert sum(f"AUDIO_PLAY state=3 hz={hz} millis={millis} rate=24000" in line for line in events)==count
+assert not any("rate=22050" in line for line in events)
+assert sum("TABATA=FINISH" in line for line in events)==1
+print("PASS: full voice-off 8-round countdown and terminal cue through actual AudioTrack.")
+PY5
+# Next session enables the app's diagnostic report before starting the real voice.
+wake
 start
 tapid first || true
 tapid reset || true
 a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez labVoiceOn true | grep -F 'data="voice-opted-in"'
 sleep 2
 start
+a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez labTraceBegin true | grep -F 'data="trace-opted-in"'
 a logcat -c
 tapid second
 a shell input keyevent KEYCODE_HOME
@@ -377,3 +402,14 @@ for hz in (660,784):
     assert sum(any(f"AUDIO_PLAY state=3 hz={hz}" in e and "rate=24000" in e for e in w) for w in windows) == 16
 print("PASS: full voice-enabled 8-round Tabata with display OFF: 8 Work, 7 Rest, no overlapping one/zero or extra final Rest; vibration and 3–2 retained.")
 PY4
+
+a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez labTraceRead true >"$RUNNER_TEMP/tabata-diagnostic.txt"
+python3 - "$RUNNER_TEMP/tabata-diagnostic.txt" <<'PY6'
+import re,sys
+raw=open(sys.argv[1]).read()
+print(raw)
+counts=dict((key,int(n)) for key,n in re.findall(r"(tick|route|wake|write|start|release)=(\d+)",raw))
+assert counts["tick"]>=48 and counts["route"]>=48 and counts["wake"]>=1, counts
+assert counts["write"]>=47 and counts["start"]>=47 and counts["release"]>=47, counts
+print("PASS: enabled trace linked full session ticks and wakeups to PCM writes, starts, and release samples.")
+PY6
