@@ -64,7 +64,7 @@ build() {
 # Construct the old fixture from the previously published source, not from this candidate.
 # Both test APKs share a disposable signer, ID and directed synthetic card payload.
 old="$RUNNER_TEMP/pockethubwear-previous-source"
-git clone --depth 1 --branch v0.1.0-beta.5 \
+git clone --depth 1 --branch v0.1.0-beta.6 \
   https://github.com/mishakov1c/PocketHubWear.git "$old"
 test "$(git -C "$old" rev-parse HEAD)" = 5b19636fd4e578cd8cb05588d75d5bdd810436f8
 (cd "$old"; python3 ci/wear-upgrade-fixtures.py "$lab/previous")
