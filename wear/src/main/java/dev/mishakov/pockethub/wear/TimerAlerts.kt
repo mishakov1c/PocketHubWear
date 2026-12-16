@@ -17,11 +17,12 @@ import android.os.VibratorManager
 import kotlin.math.PI
 import kotlin.math.sin
 
-internal data class SignalOptions(val sound: Boolean = true, val vibration: Boolean = true) {
+internal data class SignalOptions(val sound: Boolean = true, val vibration: Boolean = true, val voice: Boolean = false) {
     fun save(context: Context, kind: TimerKind) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putBoolean(kind.name + "_sound", sound)
             .putBoolean(kind.name + "_buzz", vibration)
+            .apply { if (kind == TimerKind.TABATA) putBoolean("TABATA_voice", voice) }
             .apply()
     }
 
@@ -31,7 +32,8 @@ internal data class SignalOptions(val sound: Boolean = true, val vibration: Bool
             val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             return SignalOptions(
                 prefs.getBoolean(kind.name + "_sound", true),
-                prefs.getBoolean(kind.name + "_buzz", true)
+                prefs.getBoolean(kind.name + "_buzz", true),
+                kind == TimerKind.TABATA && prefs.getBoolean("TABATA_voice", false)
             )
         }
     }
@@ -82,14 +84,19 @@ internal class TimerAlerts(context: Context) {
     private val app = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
 
-    fun play(cues: Map<TimerKind, Chime>) {
+    fun play(cues: Map<TimerKind, Chime>, voicePhase: Phase? = null) {
         if (cues.isEmpty()) return
         val settings = cues.keys.associateWith { SignalOptions.read(app, it) }
         // Simultaneous phases: independently choose the strongest requested cue on each channel.
-        val sound = cues.filterKeys { settings.getValue(it).sound }.values.maxOrNull()?.pattern
+        val soundEntry = cues.entries.filter { settings.getValue(it.key).sound }.maxByOrNull { it.value }
+        val sound = soundEntry?.value?.pattern
+        val requestedVoice = voicePhase.takeIf {
+            soundEntry?.key == TimerKind.TABATA && settings.getValue(TimerKind.TABATA).voice
+        }
+        val speech = requestedVoice?.let { offlineClip(it) }
         val buzz = cues.filterKeys { settings.getValue(it).vibration }.values.maxOrNull()?.pattern
         if (sound == null && buzz == null) return
-        val tail = maxOf(sound?.duration ?: 0L, buzz?.duration ?: 0L) + 300L
+        val tail = maxOf(sound?.duration ?: 0L, buzz?.duration ?: 0L, (speech?.size ?: 0) / 48L) + 300L
         val lock = app.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketHubWear:timer-cue")
         lock.acquire(tail + 500L)
@@ -101,7 +108,11 @@ internal class TimerAlerts(context: Context) {
             // Optional motor unavailable or disabled by this device.
         }
         try {
-            if (sound != null) tone(sound)
+            if (sound != null) {
+                // No synthesized jobs or asynchronous queue: if playback is not ready, use the ordinary cue.
+                if (speech == null || !playPcm(speech, speech.size / 48L, sound))
+                    tone(sound)
+            }
         } catch (_: RuntimeException) {
             // No working audio output. Do not cancel subsequent phases.
         }
@@ -123,10 +134,30 @@ internal class TimerAlerts(context: Context) {
         }
     }
 
-    private fun tone(pattern: Pattern) {
+    private fun offlineClip(phase: Phase): ByteArray? {
+        val name = when (phase) {
+            Phase.WORK -> "work"
+            Phase.REST -> "rest"
+            else -> return null
+        }
+        val language = when (app.resources.configuration.locales[0]?.language) {
+            "ru" -> "ru"
+            "en" -> "en"
+            else -> return null
+        }
+        return try {
+            app.assets.open("voice/${language}_${name}.pcm").use { input ->
+                val clip = input.readNBytes(48_001)
+                clip.takeIf { it.size in 48..48_000 && it.size % 48 == 0 }
+            }
+        } catch (_: java.io.IOException) {
+            null
+        }
+    }
+
+    private fun playPcm(pcm: ByteArray, duration: Long, pattern: Pattern): Boolean {
         var pending: AudioTrack? = null
         try {
-            val pcm = pattern.pcm()
             val track = AudioTrack.Builder()
                 .setAudioAttributes(alarmAudio)
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(24_000)
@@ -138,9 +169,18 @@ internal class TimerAlerts(context: Context) {
             pending = track
             check(track.write(pcm, 0, pcm.size) == pcm.size)
             track.play()
-            handler.postDelayed({ track.release() }, pattern.duration + 250L)
+            check(track.playState == AudioTrack.PLAYSTATE_PLAYING)
+            handler.postDelayed({ track.release() }, duration + 250L)
+            return true
         } catch (_: RuntimeException) {
             pending?.release()
+            return false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun tone(pattern: Pattern) {
+        if (!playPcm(pattern.pcm(), pattern.duration, pattern)) {
             // Some OEM drivers cannot play short static PCM. Stay on the user's alarm stream.
             val fallback = ToneGenerator(AudioManager.STREAM_ALARM, 80)
             handler.postDelayed({ fallback.release() }, pattern.duration + 250L)
