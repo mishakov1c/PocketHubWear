@@ -223,7 +223,7 @@ internal class TimerAlerts(context: Context) {
             if (traceId != 0) runCatching {
                 val mgr = app.getSystemService(AudioManager::class.java)
                 TimerTrace.record(app, TimerTrace.Event.AUDIO,
-                    "id=$traceId start state=${track.playState} route=${track.routedDevice?.type ?: -1} alarmAudible=${!mgr.isStreamMute(AudioManager.STREAM_ALARM)}")
+                    "id=$traceId start state=${track.playState} route=${track.routedDevice?.type ?: -1} alarmUnmuted=${!mgr.isStreamMute(AudioManager.STREAM_ALARM)} alarmLevelNonzero=${mgr.getStreamVolume(AudioManager.STREAM_ALARM) > 0}")
             }
             check(track.playState == AudioTrack.PLAYSTATE_PLAYING)
             handler.postDelayed({
