@@ -24,7 +24,9 @@ internal object TimerTrace {
     private const val MAX_LINE = 180
     private const val LENGTH_MS = 30 * 60 * 1000L
     private val lock = Any()
-    private val worker = Executors.newSingleThreadScheduledExecutor()
+    private val worker = Executors.newSingleThreadScheduledExecutor { task ->
+        Thread(task, "timer-audio-trace").apply { isDaemon = true }
+    }
     private val lines = ArrayDeque<String>()
     private lateinit var store: AtomicFile
     private lateinit var prefs: android.content.SharedPreferences
