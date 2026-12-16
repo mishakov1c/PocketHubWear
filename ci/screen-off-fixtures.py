@@ -63,7 +63,8 @@ class LabNoticeProbe : BroadcastReceiver() {
             val lines = trace.lines()
             fun counted(piece: String) = lines.count { piece in it }
             resultData = "tick=${counted(" TICK ")} route=${counted(" ROUTE ")} wake=${counted(" WAKE ")} " +
-                "write=${counted(" write=")} start=${counted(" start state=")} release=${counted(" release head=")}"
+                "write=${counted(" write=")} start=${counted(" start state=")} release=${counted(" release head=")} " +
+                "toggle=${counted(" PAUSE ")} reset=${counted(" RESET ")}"
             return
         }
         if (intent.getBooleanExtra("labTraceBegin", false)) {
