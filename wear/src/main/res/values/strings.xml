@@ -91,4 +91,7 @@
     <string name="update_manual">Install the watch APK from GitHub on your phone or PC.</string>
     <string name="update_manual_in_browser">On your phone or PC: github.com/mishakov1c/PocketHubWear/releases</string>
     <string name="update_github">Open GitHub</string>
+    <string name="voice_phases">Phase voice</string>
+    <string name="voice_phases_on">Voice on</string>
+    <string name="voice_phases_off">Voice off</string>
 </resources>
