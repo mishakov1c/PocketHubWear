@@ -35,3 +35,32 @@ patch(src+"TimerWake.kt", "        TimerWake.read(intent)?.let { TimerService.re
             .getDisplay(android.view.Display.DEFAULT_DISPLAY).state
         android.util.Log.i("PHWTimerLab", "WAKE_RECEIVER interactive=${power.isInteractive} display=$display idle=${power.isDeviceIdleMode} elapsed=${android.os.SystemClock.elapsedRealtime()}")
         TimerWake.read(intent)?.let { TimerService.receiveWake(context.applicationContext, it) }""")
+
+# A different preset from the cue checks finishes naturally in a short lab window.
+patch(src+"Timer.kt", "TABATA_8(TimerKind.TABATA, 8, 20, 10)", "TABATA_8(TimerKind.TABATA, 1, 10, 0)")
+manifest="wear/src/main/AndroidManifest.xml"
+patch(manifest, "</application>", """
+        <receiver android:name=".LabNoticeProbe" android:exported="true" />
+    </application>""")
+(out/(src+"LabNoticeProbe.kt")).write_text("""
+package dev.mishakov.pockethub.wear
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.wear.ongoing.OngoingActivity
+
+/** Temporary lab APK only: invoke the exact same PendingIntent as a system surface tap. */
+class LabNoticeProbe : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (context.packageName != "dev.mishakov.pockethub.timerlab") return
+        val id = intent.getIntExtra("noticeId", -1)
+        if (id !in 710..712) return
+        val notice = OngoingActivity.recoverOngoingActivity(context, id)
+        resultData = if (notice == null) "absent" else "present"
+        if (intent.getBooleanExtra("invoke", false) && notice != null) {
+            notice.touchIntent.send()
+        }
+    }
+}
+""")
