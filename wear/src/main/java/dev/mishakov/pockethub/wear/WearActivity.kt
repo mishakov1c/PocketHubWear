@@ -221,6 +221,17 @@ class WearActivity : Activity() {
             R.string.sound) { options = options.copy(sound = !options.sound) }
         bind(R.id.vibration, options.vibration, if (options.vibration) R.drawable.buzz else R.drawable.no_buzz,
             R.string.vibration) { options = options.copy(vibration = !options.vibration) }
+        requireViewById<Button>(R.id.voice_phases).apply {
+            visibility = if (kind == TimerKind.TABATA) View.VISIBLE else View.GONE
+            text = getString(if (options.voice) R.string.voice_phases_on else R.string.voice_phases_off)
+            contentDescription = getString(R.string.voice_phases)
+            stateDescription = getString(if (options.voice) R.string.signal_enabled else R.string.signal_disabled)
+            isEnabled = options.sound
+            setOnClickListener {
+                SignalOptions.read(context, kind).let { it.copy(voice = !it.voice).save(context, kind) }
+                signalButtons(kind)
+            }
+        }
     }
 
     private fun requestTimerNotification() {
