@@ -206,10 +206,37 @@ sleep 2
 not_foreground
 probe_notice 712 present true
 expect_timer Pomodoro
+# This emulator returns to the face on an explicit SLEEP key with AOD
+# disabled. No forced reopen is allowed; resume using the existing affordance.
 a shell input keyevent KEYCODE_SLEEP
 panel_off
 a shell input keyevent KEYCODE_WAKEUP
+sleep 2
+not_foreground
+probe_notice 712 present true
 expect_timer Pomodoro
+
+# Independently exercise the documented Wear 6 Global AOD transition.
+a shell cmd power suppress-ambient-display phw-ci false
+a shell settings put global ambient_enabled 1
+a shell settings put secure doze_always_on 1
+sleep 2
+a shell input keyevent KEYCODE_SLEEP
+dozed=false
+for i in {1..12}; do
+  a shell dumpsys display >"$RUNNER_TEMP/wear-ambient-state.txt"
+  if grep -E 'mBaseDisplayInfo=.*state DOZE(_SUSPEND)?[,}]' "$RUNNER_TEMP/wear-ambient-state.txt"; then
+    dozed=true
+    break
+  fi
+  sleep 1
+done
+"$dozed"
+a shell input keyevent KEYCODE_WAKEUP
+expect_timer Pomodoro
+a shell settings put global ambient_enabled 0
+a shell settings put secure doze_always_on 0
+a shell cmd power suppress-ambient-display phw-ci true
 # Reset the Pomodoro before running Tabata, avoiding cue coalescing.
 tapid reset
 probe_notice 712 absent
