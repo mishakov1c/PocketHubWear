@@ -93,4 +93,16 @@
     <string name="voice_phases">Озвучка фаз</string>
     <string name="voice_phases_on">Голос вкл.</string>
     <string name="voice_phases_off">Голос выкл.</string>
+    <string name="audio_trace_title">Диагностика звука</string>
+    <string name="audio_trace_running">Журнал включён · 30 мин</string>
+    <string name="audio_trace_off">Журнал выключен</string>
+    <string name="audio_trace_start">Начать запись</string>
+    <string name="audio_trace_stop">Остановить запись</string>
+    <string name="audio_trace_view">Показать журнал</string>
+    <string name="audio_trace_share">Поделиться текстом</string>
+    <string name="audio_trace_qr">Считать телефоном (QR)</string>
+    <string name="audio_trace_clear">Очистить журнал</string>
+    <string name="audio_trace_empty">Пока нет событий звука</string>
+    <string name="audio_trace_prev">Назад</string>
+    <string name="audio_trace_next">Далее</string>
 </resources>
