@@ -223,7 +223,8 @@ class WearActivity : Activity() {
         bind(R.id.vibration, options.vibration, if (options.vibration) R.drawable.buzz else R.drawable.no_buzz,
             R.string.vibration) { options = options.copy(vibration = !options.vibration) }
         requireViewById<Button>(R.id.voice_phases).apply {
-            visibility = if (kind == TimerKind.TABATA) View.VISIBLE else View.GONE
+            visibility = if (kind == TimerKind.TABATA && resources.configuration.locales[0]?.language == "ru")
+                View.VISIBLE else View.GONE
             text = getString(if (options.voice) R.string.voice_phases_on else R.string.voice_phases_off)
             contentDescription = getString(R.string.voice_phases)
             stateDescription = getString(if (options.voice) R.string.signal_enabled else R.string.signal_disabled)
