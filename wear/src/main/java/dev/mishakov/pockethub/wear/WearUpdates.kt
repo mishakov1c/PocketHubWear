@@ -58,20 +58,39 @@ internal interface WearUpdateSource {
 
 internal class UpdateRateLimited : Exception("Release check limit reached")
 
-/** The only release source is the project's own public GitHub release list, not a user-supplied URL. */
+/** Read the project's static channel first; fall back only when the feed is unavailable. */
 internal class GitHubWearUpdates(
     private val nanoTime: () -> Long = SystemClock::elapsedRealtimeNanos,
     private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpsURLConnection },
 ) : WearUpdateSource {
     override fun check(current: WearVersion, locale: Locale): WearUpdate? {
-        val url = API + if (current.preview) "?per_page=12" else "/latest"
-        val bytes = ByteArrayOutputStream()
         val deadline = nanoTime() + CHECK_TIMEOUT
-        open(url, listOf("api.github.com"), redirects = 0, deadline, "application/vnd.github+json") { stream, length ->
+        val channel = if (current.preview) "beta" else "stable"
+        val feed = try {
+            fetch("$FEED/$channel.json", "raw.githubusercontent.com", minOf(deadline, nanoTime() + FEED_TIMEOUT), "application/json")
+        } catch (_: FeedUnavailable) {
+            null
+        }
+        if (feed != null) {
+            val tokens = JSONTokener(feed)
+            val manifest = tokens.nextValue() as? JSONObject ?: error("Invalid update feed")
+            require(tokens.nextClean() == '\u0000')
+            require(manifest.opt("schema") == 1 && manifest.opt("channel") == channel)
+            val releases = requireNotNull(manifest.optJSONArray("releases"))
+            require(releases.length() <= 12)
+            return candidate(releases.toString(), current, locale)?.also { requireNotNull(it.digest) }
+        }
+        val url = API + if (current.preview) "?per_page=12" else "/latest"
+        return candidate(fetch(url, "api.github.com", deadline, "application/vnd.github+json"), current, locale)
+    }
+
+    private fun fetch(url: String, host: String, deadline: Long, accept: String): String {
+        val bytes = ByteArrayOutputStream()
+        open(url, listOf(host), redirects = 0, deadline, accept) { stream, length ->
             require(length == -1L || length in 1..MAX_JSON.toLong())
             copy(stream, MAX_JSON, deadline) { data, count -> bytes.write(data, 0, count) }
         }
-        return candidate(bytes.toByteArray().decodeToString(throwOnInvalidSequence = true), current, locale)
+        return bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
     }
 
     override fun download(candidate: WearUpdate, directory: File): File {
@@ -153,6 +172,8 @@ internal class GitHubWearUpdates(
                         require(location.length <= 8192)
                         uri = uri.resolve(location)
                     }
+                    404, 502, 503, 504 -> if (uri.host == "raw.githubusercontent.com") throw FeedUnavailable()
+                    else error("Release information unavailable")
                     403, 429 -> throw UpdateRateLimited()
                     else -> error("Release information unavailable")
                 }
@@ -163,7 +184,11 @@ internal class GitHubWearUpdates(
         error("Too many release redirects")
     }
 
+    private class FeedUnavailable : Exception()
+
     companion object {
+        private const val FEED = "https://raw.githubusercontent.com/mishakov1c/PocketHubWear/update-feed"
+        private const val FEED_TIMEOUT = 8_000_000_000L
         private const val API = "https://api.github.com/repos/mishakov1c/PocketHubWear/releases"
         private const val APK_MIME = "application/vnd.android.package-archive"
         private val ASSET_HOSTS = listOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
