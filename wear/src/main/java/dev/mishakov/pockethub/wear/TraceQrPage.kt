@@ -65,10 +65,18 @@ internal fun traceQrBitmap(payload: String, maxSide: Int): Bitmap? {
     return Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
 }
 
-internal fun showTimerTraceQr(activity: Activity, body: String) {
-    val pages = timerTraceQrPages(body)
+internal fun showTimerTraceQr(activity: Activity, body: String) =
+    showAudioQrPages(activity, timerTraceQrPages(body), 2)
+
+internal fun showWorkoutTraceQrSummary(activity: Activity, id: String, body: String) =
+    showAudioQrPages(activity, listOf(workoutTraceQrSummary(id, body)), 3)
+
+internal fun showWorkoutTraceQrDetails(activity: Activity, id: String, body: String) =
+    showAudioQrPages(activity, listOf(workoutTraceQrSummary(id, body)) + workoutTraceQrDetails(body), 3)
+
+private fun showAudioQrPages(activity: Activity, pages: List<String>, schema: Int) {
     Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen).apply {
-        setContentView(TraceQrPage(activity, pages) { dismiss() })
+        setContentView(TraceQrPage(activity, pages, schema) { dismiss() })
         show()
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
@@ -77,6 +85,7 @@ internal fun showTimerTraceQr(activity: Activity, body: String) {
 private class TraceQrPage(
     context: Context,
     private val pages: List<String>,
+    private val schema: Int,
     close: () -> Unit
 ) : ViewGroup(context) {
     private var page = 0
@@ -133,7 +142,7 @@ private class TraceQrPage(
         val geometry = TraceQrGeometry.from(width, height)
         val d = geometry.diameter
         if (lastSize != geometry.side) {
-            val packet = "PHW-AUDIO 2 ${page + 1}/${pages.size}\n${pages[page]}"
+            val packet = "PHW-AUDIO $schema ${page + 1}/${pages.size}\n${pages[page]}"
             image.setImageBitmap(traceQrBitmap(packet, geometry.side))
             lastSize = geometry.side
         }

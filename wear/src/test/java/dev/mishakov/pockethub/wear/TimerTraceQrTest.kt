@@ -25,6 +25,51 @@ class TimerTraceQrTest {
         }
     }
 
+    @Test fun selectedWorkoutSummaryRecordsKnownOutcomesAndDecodesAsOneRoundPage() {
+        val id = "a1b2c3d4000000000000000000001234"
+        val body = """
+            workout=$id state=closed lost=0 olderOmitted=2
+            HEADER tabata
+            PLAN cue=WORK1_3 due=900
+            DECIDE cue=WORK1_3 result=selected
+            AUDIO cue=WORK1_3 result=submitted a=1
+            AUDIO cue=WORK1_3 result=marker a=1
+            PLAN cue=WORK1_2 due=1900
+            DECIDE cue=WORK1_2 result=missed
+            CLOSE completed
+        """.trimIndent()
+        val summary = workoutTraceQrSummary(id, body)
+        assertEquals("ID a1b2c3d4 C1 L0 O2\nP2 H2 A1 E1 S1 F0\nG WORK1_2", summary)
+        val packet = "PHW-AUDIO 3 1/1\n$summary"
+        for (viewport in listOf(192, 202, 454)) {
+            val side = TraceQrGeometry.from(viewport, viewport).side
+            val bitmap = requireNotNull(traceQrBitmap(packet, side))
+            val colors = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(colors, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            val luminance = RGBLuminanceSource(bitmap.width, bitmap.height, colors)
+            assertEquals(packet, MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(luminance))).text)
+        }
+    }
+
+    @Test fun supersededPcmMarkerCannotCertifyFallbackAndLegacyIsUnknown() {
+        val id = "a1b2c3d4000000000000000000001234"
+        val body = """
+            workout=$id state=closed lost=0 olderOmitted=0
+            HEADER tabata
+            PLAN cue=REST2_1 due=100
+            DECIDE cue=REST2_1 result=selected
+            AUDIO cue=REST2_1 result=exception a=1
+            AUDIO cue=REST2_1 result=fallback-accepted a=2 end=unobservable
+            AUDIO cue=REST2_1 result=marker a=1
+            CLOSE completed
+        """.trimIndent()
+        assertEquals("ID a1b2c3d4 C0 L0 O0\nP1 H1 A1 E0 S0 F0\nG REST2_1", workoutTraceQrSummary(id, body))
+        assertEquals("ID a1b2c3d4 C? L? O?\nP? H? A? E? S? F?\nG ?", workoutTraceQrSummary(id, "legacy data"))
+        assertEquals("closed", workoutTraceState(body))
+        assertNull(workoutTraceState("legacy data"))
+        assertTrue(workoutTraceQrDetails(body).all { it.length <= 80 })
+    }
+
     @Test fun compactIndependentSummaryAndOptionalDetailsDecodeWithWholeModules() {
         val body = (0 until 40).joinToString("\n") { i ->
             "t=${i * 100} TICK kind=TABATA r=${1 + i / 5} phase=WORK left=1000 cue=THREE late=${300 + i} cpuLate=5"
