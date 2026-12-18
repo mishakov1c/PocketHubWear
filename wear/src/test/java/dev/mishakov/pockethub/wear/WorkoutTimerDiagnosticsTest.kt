@@ -27,7 +27,7 @@ class WorkoutTimerDiagnosticsTest {
     }
 
     @Test fun resumeKeepsRunButNewPlanWhilePausedClosesItAndCreatesAnother() {
-        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
         val timer = TimerBank()
         val plan = TimerPlan(TimerKind.TABATA, 10, 10, 10, 2)
         fun observe(now: Long) = WorkoutTimerDiagnostics.observe(app, timer[TimerKind.TABATA],
@@ -44,7 +44,10 @@ class WorkoutTimerDiagnosticsTest {
             timer.toggle(TimerKind.TABATA, 14_000L, restart = false)
             assertEquals(firstId, observe(14_000L)?.id)
 
-            timer.start(TimerPlan(TimerKind.TABATA, 15, 15, 10, 3), 15_000L)
+            timer.reset(TimerKind.TABATA)
+            val nextPlan = TimerPlan(TimerKind.TABATA, 15, 15, 10, 3)
+            timer.start(nextPlan, 15_000L)
+            assertEquals(nextPlan, timer[TimerKind.TABATA]?.plan)
             WorkoutTimerDiagnostics.explicitStart(app)
             assertNull(WorkoutTimerDiagnostics.currentId())
             assertNotEquals(firstId, requireNotNull(observe(15_000L)).id)
