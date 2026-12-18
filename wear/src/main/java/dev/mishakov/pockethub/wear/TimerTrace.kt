@@ -13,6 +13,7 @@ import java.io.File
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Local, opt-in diagnostic. Only bounded program-generated fields are accepted. */
 internal object TimerTrace {
@@ -23,6 +24,10 @@ internal object TimerTrace {
     private val worker = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "timer-audio-trace").apply { isDaemon = true }
     }
+    private val reportWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "timer-trace-viewer").apply { isDaemon = true }
+    }
+    private val reportPending = AtomicBoolean(false)
     private val lines = ArrayDeque<String>()
     private lateinit var store: AtomicFile
     private lateinit var prefs: android.content.SharedPreferences
@@ -145,22 +150,81 @@ internal object TimerTrace {
         val state = if (running) R.string.audio_trace_running else R.string.audio_trace_off
         val actions = intArrayOf(
             if (running) R.string.audio_trace_stop else R.string.audio_trace_start,
-            R.string.audio_trace_view, R.string.audio_trace_share, R.string.audio_trace_qr, R.string.audio_trace_clear
+            R.string.audio_trace_workouts, R.string.audio_trace_legacy, R.string.audio_trace_clear
         )
         AlertDialog.Builder(activity).setTitle(state)
             .setItems(actions.map { activity.getString(it) }.toTypedArray()) { _, which ->
                 when (which) {
                     0 -> if (running) stop(activity) else begin(activity)
-                    1 -> view(activity)
-                    2 -> share(activity)
-                    3 -> qr(activity)
-                    4 -> clear(activity)
+                    1 -> selectWorkout(activity)
+                    2 -> legacyMenu(activity)
+                    3 -> clear(activity)
                 }
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    private fun view(activity: Activity) {
-        val body = report(activity)
+    private fun selectWorkout(activity: Activity) {
+        // The report may flush an independent store. Do not queue multiple
+        // readers or delay existing capture persistence on its own worker.
+        if (!reportPending.compareAndSet(false, true)) return
+        reportWorker.execute {
+            val reports = runCatching { WorkoutTrace.reports(activity.applicationContext) }
+            activity.runOnUiThread {
+                reportPending.set(false)
+                if (activity.isFinishing || activity.isDestroyed || !activity.window.decorView.isShown)
+                    return@runOnUiThread
+                val rows = reports.getOrNull()
+                if (rows.isNullOrEmpty()) {
+                    AlertDialog.Builder(activity).setTitle(R.string.audio_trace_workouts)
+                        .setMessage(if (rows == null) R.string.audio_trace_workouts_unavailable
+                            else R.string.audio_trace_workouts_empty)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .setNeutralButton(R.string.audio_trace_legacy) { _, _ -> legacyMenu(activity) }.show()
+                    return@runOnUiThread
+                }
+                val labels = rows.mapIndexed { index, row ->
+                    val state = when (workoutTraceState(row.body)) {
+                        "closed" -> R.string.audio_trace_workout_closed
+                        "open" -> R.string.audio_trace_workout_open
+                        else -> R.string.audio_trace_workout_unknown
+                    }
+                    activity.getString(R.string.audio_trace_workout_label, index + 1,
+                        workoutTraceShortId(row.id), activity.getString(state))
+                }.toTypedArray()
+                AlertDialog.Builder(activity).setTitle(R.string.audio_trace_workouts)
+                    .setItems(labels) { _, which -> selectedWorkout(activity, labels[which], rows[which]) }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            }
+        }
+    }
+
+    private fun selectedWorkout(activity: Activity, label: String, row: WorkoutTraceReport) {
+        val actions = intArrayOf(R.string.audio_trace_qr_summary, R.string.audio_trace_view,
+            R.string.audio_trace_share, R.string.audio_trace_qr_detail)
+        AlertDialog.Builder(activity).setTitle(label)
+            .setItems(actions.map { activity.getString(it) }.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> showWorkoutTraceQrSummary(activity, row.id, row.body)
+                    1 -> view(activity, row.body)
+                    2 -> share(activity, row.body) { showWorkoutTraceQrSummary(activity, row.id, row.body) }
+                    3 -> showWorkoutTraceQrDetails(activity, row.id, row.body)
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun legacyMenu(activity: Activity) {
+        val actions = intArrayOf(R.string.audio_trace_view, R.string.audio_trace_share, R.string.audio_trace_qr)
+        AlertDialog.Builder(activity).setTitle(R.string.audio_trace_legacy)
+            .setItems(actions.map { activity.getString(it) }.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> view(activity)
+                    1 -> share(activity)
+                    2 -> qr(activity)
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun view(activity: Activity, body: String = report(activity)) {
         val log = TextView(activity).apply {
             text = body.ifBlank { activity.getString(R.string.audio_trace_empty) }
             setTextIsSelectable(true)
@@ -170,20 +234,20 @@ internal object TimerTrace {
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun share(activity: Activity) {
-        val body = report(activity)
-        if (body.isBlank()) { view(activity); return }
+    private fun share(activity: Activity, body: String = report(activity), fallback: () -> Unit = { qr(activity) }) {
+        if (body.isBlank()) { view(activity, body); return }
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body)
         try {
             activity.startActivity(Intent.createChooser(intent, activity.getString(R.string.audio_trace_share)))
         } catch (_: ActivityNotFoundException) {
-            qr(activity)
+            fallback()
+        } catch (_: SecurityException) {
+            fallback()
         }
     }
 
-    private fun qr(activity: Activity) {
-        val body = report(activity)
-        if (body.isBlank()) { view(activity); return }
+    private fun qr(activity: Activity, body: String = report(activity)) {
+        if (body.isBlank()) { view(activity, body); return }
         showTimerTraceQr(activity, body)
     }
 }
