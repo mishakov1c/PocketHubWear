@@ -32,7 +32,7 @@ class TimerService : Service() {
             TimerNotice(context).paused(kind, timers[kind], now)
             live?.let { service ->
                 // User actions and alarm deliveries share the main thread.
-                service.advance()
+                service.advance(source = "user")
                 return
             }
             val intent = Intent(context, TimerService::class.java)
@@ -41,6 +41,7 @@ class TimerService : Service() {
             store.load(now)?.let { TimerWake(context).cancel(it.alarm) }
             store.clear()
             if (!timers.isRunning(now)) {
+                if (timers[TimerKind.TABATA] == null && TimerTrace.enabled(context)) WorkoutTimerDiagnostics.absent(context)
                 context.stopService(intent)
                 return
             }
@@ -57,12 +58,17 @@ class TimerService : Service() {
                 "kind=${plan.kind} lateMs=${SystemClock.elapsedRealtime() - plan.atMs} live=${live != null}")
             live?.let { service ->
                 if (service.alarm != plan) {
-                    if (trace) TimerTrace.record(context, TimerTrace.Event.SKIP, "wake stale")
+                    if (trace) {
+                        TimerTrace.record(context, TimerTrace.Event.SKIP, "wake stale")
+                        WorkoutTimerDiagnostics.event(context, "WAKE", "result=stale due=" + plan.atMs)
+                    }
                     return
                 }
+                if (trace) WorkoutTimerDiagnostics.event(context, "WAKE",
+                    "result=received due=" + plan.atMs + " late=" + (SystemClock.elapsedRealtime() - plan.atMs))
                 service.wake.cancel(plan)
                 service.alarm = null
-                service.advance()
+                service.advance(source = "alarm")
                 return
             }
             val now = SystemClock.elapsedRealtime()
@@ -74,11 +80,21 @@ class TimerService : Service() {
             // Checkpoint recovery is possible only from our non-exported scheduled receiver.
             TimerWake(context).cancel(plan)
             timers.restore(saved.sessions, saved.sampledAt)
+            if (trace) {
+                WorkoutTimerDiagnostics.restore(context, timers[TimerKind.TABATA], saved.sampledAt, saved.tabataTraceId)
+                if (saved.tabataTraceId == null) TimerTrace.record(context, TimerTrace.Event.WAKE, "workoutLink=missing")
+                else WorkoutTimerDiagnostics.event(context, "WAKE", "result=cold_received due=" + plan.atMs + " late=" + (now - plan.atMs))
+            }
             if (trace) TimerTrace.record(context, TimerTrace.Event.SERVICE, "restore sessions=${saved.sessions.size}")
             if (!timers.isRunning(now)) {
                 val pulse = timers.drain(now)
                 store.clear()
-                TimerAlerts(context).play(pulse.cues, pulse.tabataVoicePhase)
+                if (trace) {
+                    val frame = WorkoutTimerDiagnostics.observe(context, timers[TimerKind.TABATA], pulse, now,
+                        workoutDispatch(context, "cold_alarm", now - plan.atMs, -1L, SystemClock.uptimeMillis()))
+                    TimerAlerts(context).play(pulse.cues, pulse.tabataVoicePhase, frame?.audio(context))
+                    WorkoutTimerDiagnostics.finish(context, frame)
+                } else TimerAlerts(context).play(pulse.cues, pulse.tabataVoicePhase)
                 return
             }
             releaseHandoff()
@@ -92,6 +108,15 @@ class TimerService : Service() {
                 store.clear()
                 pauseOnFailure(context)
             }
+        }
+
+        private fun workoutDispatch(context: Context, source: String, elapsedLate: Long, uptimeLate: Long,
+            uptime: Long, held: Boolean = false, lease: Long? = null): WorkoutTimerDiagnostics.Dispatch {
+            val power = context.getSystemService(PowerManager::class.java)
+            val display = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+                ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.state ?: -1
+            return WorkoutTimerDiagnostics.Dispatch(source, elapsedLate, uptimeLate, uptime, display,
+                power.isInteractive, power.isDeviceIdleMode, power.isPowerSaveMode, held, lease)
         }
 
         private fun releaseHandoff() {
@@ -113,7 +138,7 @@ class TimerService : Service() {
     }
 
     private val handler = Handler.createAsync(Looper.getMainLooper())
-    private val step = Runnable { advance(fromHandler = true) }
+    private val step = Runnable { advance(fromHandler = true, source = "handler") }
     private var handlerDueElapsed = 0L
     private var handlerDueUptime = 0L
     private val tracedSlot = mutableMapOf<TimerKind, String>()
@@ -137,6 +162,7 @@ class TimerService : Service() {
     private var alarm: WakePlan? = null
     private var exactWake = false
     private var warned = false
+    private var workoutTraceWasEnabled = false
     private var showing: Pair<Session, Long>? = null
 
     private val timeChange = object : BroadcastReceiver() {
@@ -145,14 +171,17 @@ class TimerService : Service() {
             if (intent.action == Intent.ACTION_TIME_CHANGED) {
                 cancelWake()
                 showing = null
-                advance()
+                advance(source = "clock")
             }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.SERVICE, "create")
+        if (TimerTrace.enabled(this)) {
+            TimerTrace.record(this, TimerTrace.Event.SERVICE, "create")
+            WorkoutTimerDiagnostics.event(this, "CONTROL", "result=service_create pid=" + android.os.Process.myPid())
+        }
         live = this
         ContextCompat.registerReceiver(this, timeChange, IntentFilter(Intent.ACTION_TIME_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -163,19 +192,32 @@ class TimerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         live = this
         try {
-            advance(startedForeground = true)
+            advance(startedForeground = true, source = "start")
         } finally {
             releaseHandoff()
         }
         return START_NOT_STICKY
     }
 
-    private fun advance(startedForeground: Boolean = false, fromHandler: Boolean = false) {
+    private fun advance(startedForeground: Boolean = false, fromHandler: Boolean = false, source: String = "user") {
         handler.removeCallbacks(step)
         val sampledAt = SystemClock.uptimeMillis()
         val now = SystemClock.elapsedRealtime()
         val pulse = timers.drain(now)
-        if (TimerTrace.enabled(this)) {
+        val trace = TimerTrace.enabled(this)
+        val workout = if (trace) {
+            workoutTraceWasEnabled = true
+            val de = if (fromHandler) now - handlerDueElapsed else -1L
+            val du = if (fromHandler) sampledAt - handlerDueUptime else -1L
+            WorkoutTimerDiagnostics.observe(this, timers[TimerKind.TABATA], pulse, now,
+                workoutDispatch(this, source, de, du, sampledAt, tabataLock.isHeld, tabataHeldUntil))
+        } else {
+            if (workoutTraceWasEnabled) WorkoutTimerDiagnostics.disabled()
+            workoutTraceWasEnabled = false
+            null
+        }
+        if (trace) workoutStage("sample", sampledAt)
+        if (trace) {
             val power = getSystemService(PowerManager::class.java)
             val screenState = getSystemService(android.hardware.display.DisplayManager::class.java)
                 ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.state ?: -1
@@ -196,6 +238,7 @@ class TimerService : Service() {
             }
         }
         val current = pulse.running.minByOrNull { it.reading.remainingMs }
+        val foregroundStarted = if (trace) SystemClock.uptimeMillis() else 0L
         try {
             if (current != null) {
                 val next = current.session to current.reading.phaseStartMs
@@ -208,6 +251,7 @@ class TimerService : Service() {
                 startForeground(TimerNotice.ID, notices.finishing())
             }
         } catch (_: IllegalStateException) {
+            if (trace) WorkoutTimerDiagnostics.event(this, "CONTROL", "result=foreground_failure")
             holdTabata(emptyList(), now)
             holdBriefly(emptyList(), now)
             pauseOnFailure(this)
@@ -218,6 +262,7 @@ class TimerService : Service() {
             return
         }
 
+        if (trace) workoutStage("foreground", foregroundStarted)
         holdTabata(pulse.running, now)
         holdBriefly(pulse.running, now)
         val nextAlarm = WakePlan.next(pulse.running, now)
@@ -227,12 +272,19 @@ class TimerService : Service() {
         } else {
             val replaced = nextAlarm != alarm
             if (replaced || pulse.cues.isNotEmpty()) {
-                store.save(nextAlarm, now, TimerKind.entries.mapNotNull(timers::get))
+                val checkpointStarted = if (trace) SystemClock.uptimeMillis() else 0L
+                store.save(nextAlarm, now, TimerKind.entries.mapNotNull(timers::get),
+                    if (trace) WorkoutTimerDiagnostics.currentId() else null)
+                if (trace) workoutStage("checkpoint", checkpointStarted)
             }
             if (replaced) {
+                val armStarted = if (trace) SystemClock.uptimeMillis() else 0L
                 cancelWake()
                 exactWake = wake.arm(nextAlarm)
                 alarm = nextAlarm
+                if (trace) WorkoutTimerDiagnostics.event(this, "WAKE",
+                    "result=armed kind=" + nextAlarm.kind.name + " due=" + nextAlarm.atMs + " exact=" + exactWake)
+                if (trace) workoutStage("arm", armStarted)
                 if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.ARMED,
                     "kind=${nextAlarm.kind} inMs=${nextAlarm.atMs - now} exact=$exactWake")
                 if (!exactWake && !warned) {
@@ -241,7 +293,12 @@ class TimerService : Service() {
                 }
             }
         }
-        alerts.play(pulse.cues, pulse.tabataVoicePhase)
+        val audioStarted = if (trace) SystemClock.uptimeMillis() else 0L
+        if (trace) {
+            alerts.play(pulse.cues, pulse.tabataVoicePhase, workout?.audio(applicationContext))
+            workoutStage("audio", audioStarted)
+            WorkoutTimerDiagnostics.finish(this, workout)
+        } else alerts.play(pulse.cues, pulse.tabataVoicePhase)
         if (current == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             showing = null
@@ -257,8 +314,14 @@ class TimerService : Service() {
                 handlerDueElapsed = now + it
                 handlerDueUptime = sampledAt + it
                 handler.postAtTime(step, handlerDueUptime)
+                if (trace && workout?.cue != null) WorkoutTimerDiagnostics.event(this, "HANDLER_PLAN",
+                    "e=$handlerDueElapsed u=$handlerDueUptime")
             }
         }
+    }
+
+    private fun workoutStage(stage: String, started: Long) {
+        WorkoutTimerDiagnostics.duration(this, stage, SystemClock.uptimeMillis() - started)
     }
 
     private fun holdTabata(running: List<Running>, now: Long) {
@@ -267,12 +330,18 @@ class TimerService : Service() {
         val end = running.firstOrNull { it.kind == TimerKind.TABATA }
             ?.let { now + it.session.tabataLeft(now) }
         if (end == tabataHeldUntil && (end == null || tabataLock.isHeld)) return
+        val previousLease = tabataHeldUntil
         if (tabataHeldUntil != null && tabataLock.isHeld) tabataLock.release()
         tabataHeldUntil = end
         // Bounded even if callbacks stop; normal finish releases immediately.
         if (end != null) tabataLock.acquire(end - now + 1_000L)
-        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.LEASE,
-            "tabata inMs=${end?.let { it - now + 1_000L } ?: 0L} held=${end != null && tabataLock.isHeld}")
+        if (TimerTrace.enabled(this)) {
+            WorkoutTimerDiagnostics.event(this, "LEASE", "result=" +
+                when { end == null -> "release"; previousLease == end -> "reacquire"; else -> "acquire" } +
+                " due=" + (end ?: -1) + " held=" + (end != null && tabataLock.isHeld))
+            TimerTrace.record(this, TimerTrace.Event.LEASE,
+                "tabata inMs=${end?.let { it - now + 1_000L } ?: 0L} held=${end != null && tabataLock.isHeld}")
+        }
     }
 
     private fun holdBriefly(running: List<Running>, now: Long) {
@@ -288,12 +357,18 @@ class TimerService : Service() {
     }
 
     private fun cancelWake() {
-        alarm?.let(wake::cancel)
+        alarm?.let {
+            if (TimerTrace.enabled(this)) WorkoutTimerDiagnostics.event(this, "WAKE", "result=cancelled due=" + it.atMs)
+            wake.cancel(it)
+        }
         alarm = null
     }
 
     override fun onDestroy() {
-        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.SERVICE, "destroy")
+        if (TimerTrace.enabled(this)) {
+            TimerTrace.record(this, TimerTrace.Event.SERVICE, "destroy")
+            WorkoutTimerDiagnostics.event(this, "CONTROL", "result=service_destroy")
+        }
         handler.removeCallbacks(step)
         if (showing != null) stopForeground(STOP_FOREGROUND_REMOVE)
         unregisterReceiver(timeChange)
