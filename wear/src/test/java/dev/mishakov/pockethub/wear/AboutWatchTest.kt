@@ -120,7 +120,7 @@ class AboutWatchTest {
         page.layout(0, 0, size, size)
         val check = view(R.id.update_check)
         assertTrue(check.width in 1..size && check.height <= size)
-        assertTrue(text(R.id.about_current).contains("0.1.0-beta.11"))
+        assertTrue(text(R.id.about_current).contains("0.1.0-beta.12"))
         assertEquals(View.GONE, view(R.id.update_apply).visibility)
         activity.watchBack()
         assertNotNull(activity.findViewById<View>(R.id.wallet))

@@ -127,6 +127,13 @@ class TimerService : Service() {
             .apply { setReferenceCounted(false) }
     }
     private var heldUntil: Long? = null
+    private val tabataLock by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketHubWear:timer-tabata")
+            .apply { setReferenceCounted(false) }
+    }
+    private var tabataHeldUntil: Long? = null
+    internal val isTabataWakeLockHeld: Boolean get() = tabataLock.isHeld
     private var alarm: WakePlan? = null
     private var exactWake = false
     private var warned = false
@@ -201,6 +208,8 @@ class TimerService : Service() {
                 startForeground(TimerNotice.ID, notices.finishing())
             }
         } catch (_: IllegalStateException) {
+            holdTabata(emptyList(), now)
+            holdBriefly(emptyList(), now)
             pauseOnFailure(this)
             cancelWake()
             store.clear()
@@ -209,6 +218,7 @@ class TimerService : Service() {
             return
         }
 
+        holdTabata(pulse.running, now)
         holdBriefly(pulse.running, now)
         val nextAlarm = WakePlan.next(pulse.running, now)
         if (nextAlarm == null) {
@@ -251,10 +261,23 @@ class TimerService : Service() {
         }
     }
 
+    private fun holdTabata(running: List<Running>, now: Long) {
+        // Experimental: keep the CPU (not the display) awake for this active Tabata.
+        // The monotonic session deadline is stable across phases; never renew on every tick.
+        val end = running.firstOrNull { it.kind == TimerKind.TABATA }
+            ?.let { now + it.session.tabataLeft(now) }
+        if (end == tabataHeldUntil && (end == null || tabataLock.isHeld)) return
+        if (tabataHeldUntil != null && tabataLock.isHeld) tabataLock.release()
+        tabataHeldUntil = end
+        // Bounded even if callbacks stop; normal finish releases immediately.
+        if (end != null) tabataLock.acquire(end - now + 1_000L)
+        if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.LEASE,
+            "tabata inMs=${end?.let { it - now + 1_000L } ?: 0L} held=${end != null && tabataLock.isHeld}")
+    }
+
     private fun holdBriefly(running: List<Running>, now: Long) {
-        // Wakeup alarms handle the idle gaps. A bounded lease is only for the playable
-        // countdown window or an imminent boundary after a manual resume.
-        val end = running.filter { it.reading.remainingMs <= COUNTDOWN_WAKE_LEAD_MS }
+        // Preserve Pomodoro's alarm-driven idle gaps and short boundary lease.
+        val end = running.filter { it.kind == TimerKind.POMODORO && it.reading.remainingMs <= COUNTDOWN_WAKE_LEAD_MS }
             .maxOfOrNull { now + it.reading.remainingMs }
         if (end == heldUntil && (end == null || phaseLock.isHeld)) return
         if (heldUntil != null && phaseLock.isHeld) phaseLock.release()
@@ -281,6 +304,7 @@ class TimerService : Service() {
         }
         // Android may remove the service independently of a user's timer. Keep only the
         // already-armed wake so its non-exported receiver can restore the same running clock.
+        holdTabata(emptyList(), now)
         holdBriefly(emptyList(), now)
         if (live === this) live = null
         super.onDestroy()

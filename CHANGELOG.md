@@ -1,3 +1,9 @@
+## 0.1.0-beta.12 diagnostic
+
+- Experimental: a time-bounded partial wake lock keeps the CPU awake during an active Tabata (preparation, work and rest), without keeping the display on. It is released on pause, reset, finish or service destruction; resuming obtains a new bounded lease.
+- Pomodoro's alarm-driven scheduling and short boundary wake lease remain unchanged. Offline voice, cue selection and local diagnostic capture/QR export are preserved.
+- Physical OnePlus Watch 4 cue delivery and battery impact still need manual acceptance; this is an experiment, not a confirmed hardware fix.
+
 ## 0.1.0-beta.11 diagnostic
 
 - The audio-diagnostics QR is fitted inside the round screen, with integer-sized modules and a quiet zone. The first page alone includes a compact scheduling/playback diagnostic summary.

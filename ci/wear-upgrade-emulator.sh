@@ -123,13 +123,13 @@ trace_check() {
 old_trace="$(trace_check seed)"
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=11([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=12([^0-9]|$)'
 new_trace="$(trace_check verify)"
 test "$old_trace" = "$new_trace"
 echo "Existing beta.10 captured trace preserved byte-for-byte: $new_trace"
-verify verify 11
-verify clear 11
-verify verify-empty 11
+verify verify 12
+verify clear 12
+verify verify-empty 12
 zxing="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.4" -name 'core-3.5.4.jar' -type f -print -quit)"
 test -r "$zxing"
 python3 "$WORKFLOW_DIR/verify-wear-qr.py" "$serial" "$app" "$lab" "$zxing"
