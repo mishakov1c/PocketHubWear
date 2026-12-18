@@ -414,6 +414,11 @@ assert counts["write"]>=47 and counts["start"]>=47 and counts["release"]>=47, co
 print("PASS: enabled trace linked full session ticks and wakeups to PCM writes, starts, and release samples.")
 PY6
 
+workout_summary() {
+    a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez labWorkoutRead true >"$1"
+}
+workout_summary "$RUNNER_TEMP/tabata-workout-off.txt"
+
 # Genuine ON comparison. Only this disposable AVD's inactivity setting changes;
 # no display state is overridden or relabelled by the app or fixture.
 a shell settings put system screen_off_timeout 300000
@@ -433,6 +438,37 @@ a shell dumpsys display | grep -E 'mBaseDisplayInfo=.*state ON[,}]'
 tapid second
 sleep 163
 a shell dumpsys display | grep -E 'mBaseDisplayInfo=.*state ON[,}]'
+workout_summary "$RUNNER_TEMP/tabata-workout-after.txt"
+python3 - "$RUNNER_TEMP/tabata-workout-off.txt" "$RUNNER_TEMP/tabata-workout-after.txt" <<'PY_ARCHIVE'
+import re, sys
+
+def reports(path):
+    text = open(path).read()
+    match = re.search(r'data="([^"]*)"', text)
+    assert match, "Missing workout archive summary"
+    result = {}
+    for line in match[1].split(";"):
+        fields = re.fullmatch(
+            r"workout=([a-zA-Z0-9_-]+) state=(open|closed) lost=(\d+) older=(\d+) "
+            r"plan=(\d+) decide=(\d+) audio=(\d+) linked=(\d+)", line
+        )
+        assert fields, "Malformed or empty workout archive summary"
+        session, state, lost, older, plan, decide, audio, linked = fields.groups()
+        assert session not in result, "Repeated workout ID"
+        result[session] = (state, *map(int, (lost, older, plan, decide, audio, linked)))
+    return result
+
+before, after = map(reports, sys.argv[1:])
+prior_id, first = next(iter(before.items()))
+assert first[0] == "closed" and first[1] == 0, "Screen-off workout incomplete or truncated"
+assert min(first[3:]) >= 15, "Missing linked planned/decided/audio cues"
+assert after.get(prior_id) == first, "Prior screen-off capture lost or changed after next capture"
+assert any(k != prior_id and v[0] == "closed" and min(v[3:]) >= 15 for k, v in after.items()), (
+    "No new closed full workout after screen-off capture"
+)
+print("PASS: real emulator workout trace linked planned/decided/audio cues; prior session survived reset and next capture.")
+PY_ARCHIVE
+
 logs >"$RUNNER_TEMP/tabata-voice-on-panel.txt"
 python3 - "$RUNNER_TEMP/tabata-voice-on-panel.txt" <<'PY7'
 import re,sys

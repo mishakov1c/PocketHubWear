@@ -56,8 +56,27 @@ import androidx.wear.ongoing.OngoingActivity
 
 /** Temporary lab APK only: invoke the exact same PendingIntent as a system surface tap. */
 class LabNoticeProbe : BroadcastReceiver() {
+    private val regexCue = Regex("(?:^|[ ])(PLAN|DECIDE|AUDIO)[ ]+cue=([^ ]+)")
     override fun onReceive(context: Context, intent: Intent) {
         if (context.packageName != "dev.mishakov.pockethub.timerlab") return
+        if (intent.getBooleanExtra("labWorkoutRead", false)) {
+            resultData = WorkoutTrace.reports(context).joinToString(";") { report ->
+                val lines = report.body.lines()
+                val header = lines.first()
+                fun field(key: String) = header.split(' ').first { it.startsWith("$key=") }.substringAfter('=')
+                fun cues(stage: String) = lines.mapNotNull { line ->
+                    regexCue.find(line)?.takeIf { it.groupValues[1] == stage }?.groupValues?.get(2)
+                }.toSet()
+                val planned = cues("PLAN")
+                val decided = cues("DECIDE")
+                val audio = cues("AUDIO")
+                val full = (planned intersect decided intersect audio).size
+                "workout=${report.id} state=${field("state")} lost=${field("lost")} " +
+                    "older=${field("olderOmitted")} plan=${planned.size} decide=${decided.size} " +
+                    "audio=${audio.size} linked=$full"
+            }
+            return
+        }
         if (intent.getBooleanExtra("labTraceRead", false)) {
             val trace = TimerTrace.report(context)
             val lines = trace.lines()
