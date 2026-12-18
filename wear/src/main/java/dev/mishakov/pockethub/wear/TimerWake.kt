@@ -87,14 +87,15 @@ class TimerWakeReceiver : BroadcastReceiver() {
     }
 }
 
-internal data class TimerCheckpoint(val alarm: WakePlan, val sampledAt: Long, val sessions: List<Session>)
+internal data class TimerCheckpoint(val alarm: WakePlan, val sampledAt: Long, val sessions: List<Session>,
+    val tabataTraceId: String? = null)
 
 /** A small same-boot checkpoint to recover only after the app's own scheduled wake. */
 internal class TimerCheckpointStore(private val context: Context) {
     private val prefs get() = context.getSharedPreferences("active_timer_bell", Context.MODE_PRIVATE)
     private fun boot() = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
-    fun save(alarm: WakePlan, sampledAt: Long, sessions: List<Session>) {
+    fun save(alarm: WakePlan, sampledAt: Long, sessions: List<Session>, tabataTraceId: String? = null) {
         val boot = boot()
         if (boot < 0) return
         val active = sessions.filter { !it.paused && !it.read(sampledAt).finished }
@@ -119,6 +120,8 @@ internal class TimerCheckpointStore(private val context: Context) {
             put("alarmKind", alarm.kind.name)
             put("alarmAt", alarm.atMs)
             put("sessions", encoded)
+            if (tabataTraceId != null && active.any { it.plan.kind == TimerKind.TABATA })
+                put("tabataTraceId", tabataTraceId)
         }
         // Commit before scheduling or playing. In the unlikely crash-between-write-and-effect
         // interval, miss one cue instead of replaying a previously submitted signal.
@@ -156,7 +159,8 @@ internal class TimerCheckpointStore(private val context: Context) {
             if (sessions.map { it.plan.kind }.distinct().size != sessions.size) return null
             val atSample = sessions.map { Running(it, it.read(sampledAt)) }
             if (atSample.any { it.reading.finished } || WakePlan.next(atSample, sampledAt) != alarm) null
-            else TimerCheckpoint(alarm, sampledAt, sessions)
+            else TimerCheckpoint(alarm, sampledAt, sessions, state.optString("tabataTraceId")
+                .takeIf { it.length == 32 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } })
         } catch (_: Exception) {
             // Malformed or out-of-range local data must not produce an unexpected alarm.
             null
