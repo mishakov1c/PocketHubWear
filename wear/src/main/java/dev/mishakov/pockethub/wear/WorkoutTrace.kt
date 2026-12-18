@@ -35,12 +35,12 @@ internal object WorkoutTrace {
 internal class WorkoutTraceArchive(private val directory: () -> File) {
     internal companion object {
         const val MAX_SESSIONS = 6
-        const val MAX_EVENTS = 650
+        const val MAX_EVENTS = 1400
         private const val MAX_HEADER = 210
         private const val MAX_FIELDS = 195
         private const val MAX_STAGE = 24
         private const val MAX_REASON = 80
-        private const val MAX_ARCHIVE_BYTES = 160 * 1024
+        private const val MAX_ARCHIVE_BYTES = 320 * 1024
         private const val MAX_DISK_FILES = 16
         private const val WRITE_DELAY_MS = 400L
         private val Id = Regex("[0-9a-f]{32}")

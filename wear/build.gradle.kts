@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "dev.mishakov.pockethub.wear"
     compileSdk = 37
+    buildFeatures { buildConfig = true }
 
     defaultConfig {
         // Wear Data Layer authenticates the installed application ID and certificate.
