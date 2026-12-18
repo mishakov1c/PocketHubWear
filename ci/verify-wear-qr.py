@@ -62,9 +62,11 @@ for px, font in [(384, "1.0"), (404, "1.5")]:
     tap(by_id("about"))
     tap(by_id("audio_trace"))
     find(by_word("Audio capture is off"))
-    # Scrolls only the native English action list, not the QR page.
-    shell("input", "swipe", str(px // 2), str(px * 4 // 5), str(px // 2), str(px // 2), "280")
-    tap(by_word("Read with phone (QR)"))
+    # Both labels are explicit on the upgraded UI; scroll only the action lists.
+    for label in ("Capture log", "Read with phone (QR)"):
+        if not any(by_word(label)(node) for node in tree()):
+            shell("input", "swipe", str(px // 2), str(px * 4 // 5), str(px // 2), str(px // 2), "280")
+        tap(by_word(label))
     title = find(lambda n: re.fullmatch(r"1/(?:[2-9]|[1-9][0-9]+)", n.get("text", ""))).get("text")
     first = screenshot("summary", px)
     assert first.startswith(f"PHW-AUDIO 2 {title}\n"), first
