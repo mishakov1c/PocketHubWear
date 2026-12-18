@@ -22,9 +22,10 @@ class TimerService : Service() {
         private var live: TimerService? = null
         private var handoff: PowerManager.WakeLock? = null
 
-        fun sync(context: Context, kind: TimerKind) {
+        fun sync(context: Context, kind: TimerKind, explicitStart: Boolean = false) {
             val now = SystemClock.elapsedRealtime()
             if (TimerTrace.enabled(context)) {
+                if (explicitStart && kind == TimerKind.TABATA) WorkoutTimerDiagnostics.explicitStart(context)
                 val view = timers[kind]?.read(now)
                 TimerTrace.record(context, TimerTrace.Event.SERVICE,
                     "sync kind=$kind paused=${timers[kind]?.paused} phase=${view?.phase} round=${view?.round}")
@@ -205,22 +206,20 @@ class TimerService : Service() {
         val now = SystemClock.elapsedRealtime()
         val pulse = timers.drain(now)
         val trace = TimerTrace.enabled(this)
-        val workout = if (trace) {
+        val dispatch = if (trace) workoutDispatch(this, source,
+            if (fromHandler) now - handlerDueElapsed else -1L,
+            if (fromHandler) sampledAt - handlerDueUptime else -1L,
+            sampledAt, tabataLock.isHeld, tabataHeldUntil) else null
+        val workout = if (dispatch != null) {
             workoutTraceWasEnabled = true
-            val de = if (fromHandler) now - handlerDueElapsed else -1L
-            val du = if (fromHandler) sampledAt - handlerDueUptime else -1L
-            WorkoutTimerDiagnostics.observe(this, timers[TimerKind.TABATA], pulse, now,
-                workoutDispatch(this, source, de, du, sampledAt, tabataLock.isHeld, tabataHeldUntil))
+            WorkoutTimerDiagnostics.observe(this, timers[TimerKind.TABATA], pulse, now, dispatch)
         } else {
             if (workoutTraceWasEnabled) WorkoutTimerDiagnostics.disabled()
             workoutTraceWasEnabled = false
             null
         }
         if (trace) workoutStage("sample", sampledAt)
-        if (trace) {
-            val power = getSystemService(PowerManager::class.java)
-            val screenState = getSystemService(android.hardware.display.DisplayManager::class.java)
-                ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.state ?: -1
+        if (dispatch != null) {
             for (kind in TimerKind.entries) {
                 val session = timers[kind] ?: continue
                 if (session.paused) continue
@@ -230,10 +229,8 @@ class TimerService : Service() {
                 val previous = tracedSlot.put(kind, key)
                 if (cue != null || (key != previous && (reading.seconds <= 3 ||
                         previous?.substringBeforeLast(':') != key.substringBeforeLast(':')))) {
-                    val elapsedLate = if (fromHandler) now - handlerDueElapsed else -1L
-                    val uptimeLate = if (fromHandler) sampledAt - handlerDueUptime else -1L
                     TimerTrace.record(this, TimerTrace.Event.TICK,
-                        "kind=$kind r=${reading.round} phase=${reading.phase} left=${reading.remainingMs} cue=$cue vo=${pulse.tabataVoicePhase} late=$elapsedLate cpuLate=$uptimeLate screen=${power.isInteractive}/$screenState idle=${power.isDeviceIdleMode}")
+                        "kind=$kind r=${reading.round} phase=${reading.phase} left=${reading.remainingMs} cue=$cue vo=${pulse.tabataVoicePhase} late=${dispatch.elapsedLate} cpuLate=${dispatch.uptimeLate} screen=${dispatch.interactive}/${dispatch.display} idle=${dispatch.idle}")
                 }
             }
         }

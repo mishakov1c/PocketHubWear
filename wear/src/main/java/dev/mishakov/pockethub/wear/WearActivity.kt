@@ -285,7 +285,7 @@ class WearActivity : Activity() {
         if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.START,
             "kind=${plan.kind} rounds=${plan.rounds} prep=${plan.prepareSeconds} work=${plan.workSeconds} rest=${plan.restSeconds}")
         timers.start(plan, SystemClock.elapsedRealtime())
-        TimerService.sync(this, plan.kind)
+        TimerService.sync(this, plan.kind, explicitStart = true)
         show(plan.kind)
         requestTimerNotification()
     }

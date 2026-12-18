@@ -74,6 +74,14 @@ internal object WorkoutTimerDiagnostics {
         run?.takeIf { it.id == frame.id }?.let { close(context, it, "completed") }
     }
 
+    fun explicitStart(context: Context) {
+        run?.let { previous ->
+            event(context, "CONTROL", "result=restart")
+            cancelPlanned(context, previous, "reset_cancel")
+            close(context, previous, "restart")
+        }
+    }
+
     fun observe(context: Context, session: Session?, pulse: Pulse, now: Long, dispatch: Dispatch): Frame? {
         if (session == null) {
             run?.let { current ->
@@ -103,7 +111,7 @@ internal object WorkoutTimerDiagnostics {
             run = value
             val options = SignalOptions.read(context, TimerKind.TABATA)
             WorkoutTrace.open(context, value.id,
-                "kind=TABATA prep=" + plan.prepareSeconds + " work=" + plan.workSeconds +
+                "kind=TABATA version=" + BuildConfig.VERSION_NAME + " prep=" + plan.prepareSeconds + " work=" + plan.workSeconds +
                     " rest=" + plan.restSeconds + " rounds=" + plan.rounds + " linked=" + linked.flag() +
                     " sound=" + options.sound.flag() + " vibration=" + options.vibration.flag() + " voice=" + options.voice.flag())
             if (!linked) event(context, "CONTROL", "result=unlinked_prefix")
