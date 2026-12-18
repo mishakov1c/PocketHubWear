@@ -1,3 +1,8 @@
+## 0.1.0-beta.13 diagnostic
+
+- Opt-in workout diagnostics retain separate recent runs and correlate expected cues, timer callbacks and audio attempts. Select one workout for a compact QR summary, further QR details, or a local text report.
+- The previous QR export remains available. This beta does not intentionally change playback or replay missed countdown cues. The OnePlus Watch 4 screen-off issue still needs a controlled physical retest.
+
 ## 0.1.0-beta.12 diagnostic
 
 - Experimental: a time-bounded partial wake lock keeps the CPU awake during an active Tabata (preparation, work and rest), without keeping the display on. It is released on pause, reset, finish or service destruction; resuming obtains a new bounded lease.
