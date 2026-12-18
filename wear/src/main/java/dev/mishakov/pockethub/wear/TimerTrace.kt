@@ -13,6 +13,7 @@ import java.io.File
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Local, opt-in diagnostic. Only bounded program-generated fields are accepted. */
 internal object TimerTrace {
@@ -23,6 +24,10 @@ internal object TimerTrace {
     private val worker = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "timer-audio-trace").apply { isDaemon = true }
     }
+    private val reportWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "timer-trace-viewer").apply { isDaemon = true }
+    }
+    private val reportPending = AtomicBoolean(false)
     private val lines = ArrayDeque<String>()
     private lateinit var store: AtomicFile
     private lateinit var prefs: android.content.SharedPreferences
@@ -159,10 +164,15 @@ internal object TimerTrace {
     }
 
     private fun selectWorkout(activity: Activity) {
-        worker.execute {
+        // The report may flush an independent store. Do not queue multiple
+        // readers or delay existing capture persistence on its own worker.
+        if (!reportPending.compareAndSet(false, true)) return
+        reportWorker.execute {
             val reports = runCatching { WorkoutTrace.reports(activity.applicationContext) }
             activity.runOnUiThread {
-                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                reportPending.set(false)
+                if (activity.isFinishing || activity.isDestroyed || !activity.window.decorView.isShown)
+                    return@runOnUiThread
                 val rows = reports.getOrNull()
                 if (rows.isNullOrEmpty()) {
                     AlertDialog.Builder(activity).setTitle(R.string.audio_trace_workouts)
