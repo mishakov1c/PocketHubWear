@@ -44,6 +44,7 @@
             style="@style/CenteredLabel"
             android:layout_width="110dp"
             android:layout_height="22dp"
+            android:autoSizeMinTextSize="9sp"
             android:autoSizeMaxTextSize="12sp"
             android:textColor="@color/neutral" />
     </LinearLayout>

@@ -40,6 +40,18 @@ jobs:
             -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \
             --no-daemon --console=plain --max-workers=3
 
+      - name: Show module assertion details on test failure
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as tree
+          for path in Path("wear/build/test-results").glob("*/TEST-*.WatchModulesTest.xml"):
+              for failure in tree.parse(path).iter("failure"):
+                  print((failure.text or "")[:3500])
+                  break
+          PY
+
       - name: Check both test reports, manifests, alignment and absence of signing
         run: python3 ci/verify-beta.py
 

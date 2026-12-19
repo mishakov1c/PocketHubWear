@@ -56,7 +56,9 @@ class WatchModulesTest {
         with(first.get()) {
             checkHome(7)
             editor()
-            push(R.id.module_wallet)
+            // A dragged thumb changes the checked value without calling performClick.
+            requireViewById<Switch>(R.id.module_wallet).isChecked = false
+            assertEquals(3, preferences.getInt(WatchModules.KEY, 0))
             push(R.id.module_pomodoro)
             val tabata = requireViewById<Switch>(R.id.module_tabata)
             assertTrue(tabata.isChecked)

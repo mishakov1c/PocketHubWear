@@ -63,10 +63,12 @@ internal class WatchModules(private val activity: WearActivity) {
     fun bindEditor() {
         for (module in WatchModule.entries) {
             val toggle = activity.requireViewById<Switch>(module.toggle)
-            toggle.setOnClickListener {
+            // The switch thumb can change state by dragging without producing a click.
+            toggle.setOnCheckedChangeListener { _, checked ->
                 val locked = lockedMask()
                 val mask = visible(locked)
-                val next = if (toggle.isChecked) mask or module.bit else mask and module.bit.inv()
+                if (checked == (mask and module.bit != 0)) return@setOnCheckedChangeListener
+                val next = if (checked) mask or module.bit else mask and module.bit.inv()
                 if (next != 0 && (next and locked) == locked) {
                     store.edit().putInt(KEY, next).apply()
                 }
