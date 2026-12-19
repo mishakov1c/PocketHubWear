@@ -274,7 +274,7 @@ class TimerServiceTest {
         assertTrue(motor.isVibrating)
         assertTrue(audio.isEmpty())
         advance(600)
-        ui.get().click(R.id.reset)
+        ui.get().holdReset()
         service.destroy()
         ui.get().watchBack()
         ui.get().click(R.id.second)
@@ -291,7 +291,7 @@ class TimerServiceTest {
         assertEquals(TimerKind.POMODORO, TimerNotice.target(shadowOf(paused.contentIntent).savedIntent))
         advance(1_600_000)
         assertEquals(1, audio.size)
-        ui.get().click(R.id.reset)
+        ui.get().holdReset()
         assertNull(notifications.getNotification(TimerNotice.ID + 1 + TimerKind.POMODORO.ordinal))
         ui.pause().stop().destroy()
     }

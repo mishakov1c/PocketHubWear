@@ -14,7 +14,7 @@ REQUIRED = {
     "WalletSymbolTest", "WearActivityTest", "WalletReceiverTest",
     "TabataVoiceTest", "TimerAudioDiagnosticTest", "WorkoutTimerDiagnosticsTest",
     "CuePlanTest", "TimerServiceTest", "TimerPresenceTest",
-    "WalletReplicaTest", "WearUpdateTest", "AboutWatchTest", "WatchModulesTest", "TimerWakeTest", "CustomTimerTest", "CustomTimerUiTest",
+    "WalletReplicaTest", "WearUpdateTest", "AboutWatchTest", "WatchModulesTest", "TimerWakeTest", "TimerResetTest", "CustomTimerTest", "CustomTimerUiTest",
 }
 
 
@@ -31,14 +31,14 @@ def verify_tests(variant):
     require(all(int(s.get(k)) == 0 for s in suites for k in ("skipped", "errors", "failures")),
             f"{variant}: some tests did not pass")
     count = sum(int(s.get("tests")) for s in suites)
-    require(count >= 207, f"{variant}: insufficient test coverage: {count}")
+    require(count >= 225, f"{variant}: insufficient test coverage: {count}")
     print(f"{variant}: {count} tests passed, none skipped")
 
 
 def verify_apk(variant):
     debug = variant == "debug"
     app = "dev.mishakov.pockethub.release" + (".dev" if debug else "")
-    version = "0.2.0-beta.2" + ("-dev" if debug else "")
+    version = "0.2.0-beta.3" + ("-dev" if debug else "")
     apk = ROOT / "outputs/apk" / variant / f"wear-{variant}-unsigned.apk"
     subprocess.run([TOOLS / "zipalign", "-c", "-P", "16", "4", apk], check=True)
     signature = subprocess.run([TOOLS / "apksigner", "verify", apk], capture_output=True, text=True)
@@ -49,7 +49,7 @@ def verify_apk(variant):
     )
     require(f'package="{app}"' in manifest, f"{variant}: package")
     for key, value in {
-        "versionCode": "17", "versionName": f'"{version}"', "minSdkVersion": "30",
+        "versionCode": "18", "versionName": f'"{version}"', "minSdkVersion": "30",
         "targetSdkVersion": "36", "allowBackup": "false", "fullBackupContent": "false",
         "usesCleartextTraffic": "false",
     }.items():

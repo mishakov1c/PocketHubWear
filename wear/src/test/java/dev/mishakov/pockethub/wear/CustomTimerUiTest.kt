@@ -144,7 +144,7 @@ class CustomTimerUiTest {
             CustomPresets.save(w, chosen.copy(rounds = 7))
             w.press(R.id.toggle)
             assertEquals(chosen, timers[TimerKind.TABATA]?.plan)
-            w.press(R.id.reset)
+            w.holdReset()
             assertEquals("8 × 20/10 с", w.text(R.id.first))
             w.press(R.id.custom)
             assertTrue(w.text(R.id.custom_rounds).endsWith("7"))
@@ -191,7 +191,7 @@ class CustomTimerUiTest {
             assertEquals("45:00", w.text(R.id.clock))
             assertFalse(requireNotNull(timers[TimerKind.POMODORO]).paused)
             assertEquals(chosen, timers[TimerKind.POMODORO]?.plan)
-            w.press(R.id.reset)
+            w.holdReset()
         } finally {
             controller.pause().stop().destroy()
         }

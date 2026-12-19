@@ -93,7 +93,11 @@ else: raise SystemExit(1)
 PY
   ) || return 1
   printf 'Tap resource=%s with coordinates=%s\n' "$1" "$pos"
-  a shell input tap $pos
+  if [[ "${2:-tap}" == hold ]]; then
+    a shell input swipe $pos $pos 1250
+  else
+    a shell input tap $pos
+  fi
 }
 launch_tap() {
   a shell input keyevent KEYCODE_WAKEUP
@@ -246,8 +250,13 @@ expect_timer Pomodoro
 a shell settings put global ambient_enabled 0
 a shell settings put secure doze_always_on 0
 a shell cmd power suppress-ambient-display phw-ci true
-# Reset the Pomodoro before running Tabata, avoiding cue coalescing.
+# Ensure an ordinary tap cannot discard a paused Pomodoro.
 tapid reset
+expect_timer Pomodoro
+probe_notice 712 present
+tapid reset hold
+logs | grep -F 'RESET_HAPTIC_REQUEST kind=POMODORO'
+echo 'PASS: Pomodoro ignored a short tap and reset after a hold.'
 probe_notice 712 absent
 a shell input keyevent KEYCODE_BACK
 a logcat -c
@@ -310,7 +319,7 @@ clicked=false
 for i in {1..3}; do
   sleep 1
   if logs | grep -Fq 'RESET_CLICK kind=TABATA'; then clicked=true; break; fi
-  tapid reset || true
+  tapid reset hold || true
 done
 if logs | grep -Fq 'RESET_CLICK kind=TABATA'; then clicked=true; fi
 if [[ "$clicked" != true ]]; then
@@ -321,6 +330,7 @@ if [[ "$clicked" != true ]]; then
   exit 1
 fi
 probe_notice 711 absent
+logs | grep -F 'RESET_HAPTIC_REQUEST kind=TABATA'
 echo 'Tabata RESET removed the paused continuation'
 a logcat -c
 sleep 5
@@ -438,6 +448,10 @@ tapid first
 tapid toggle
 tapid toggle
 tapid reset
+expect_timer Tabata
+tapid reset hold
+logs | grep -F 'RESET_HAPTIC_REQUEST kind=TABATA'
+echo 'PASS: active Tabata ignored a short tap and reset after a hold.'
 a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez labTraceRead true >"$RUNNER_TEMP/tabata-action-diagnostic.txt"
 grep -E 'toggle=[2-9][0-9]* reset=[1-9][0-9]*' "$RUNNER_TEMP/tabata-action-diagnostic.txt"
 a logcat -c

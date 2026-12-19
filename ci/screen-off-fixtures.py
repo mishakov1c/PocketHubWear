@@ -129,3 +129,6 @@ class LabNoticeTap : android.app.Activity() {
 
 patch(src+"WearActivity.kt", "                    timers.reset(kind)", """                    android.util.Log.i("PHWTimerLab", "RESET_CLICK kind=$kind")
                     timers.reset(kind)""")
+patch(src+"WearActivity.kt", "                    it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)",
+    """                    val haptic = it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                    android.util.Log.i("PHWTimerLab", "RESET_HAPTIC_REQUEST kind=$kind accepted=$haptic")""")

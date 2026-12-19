@@ -30,6 +30,8 @@
         <Button
             android:id="@+id/about"
             style="@style/ModuleButton"
+            android:maxLines="1"
+            android:autoSizeMinTextSize="7sp"
             android:drawableStart="@drawable/module_info"
             android:text="@string/about_watch" />
 

@@ -103,7 +103,7 @@ class WearActivityTest {
             val before = checkTimerGeometry()
             requireViewById<ImageButton>(R.id.toggle).performClick()
             assertEquals(before, checkTimerGeometry())
-            requireViewById<ImageButton>(R.id.reset).performClick()
+            holdReset()
         }
         controller.pause().stop().destroy()
     }
@@ -129,7 +129,7 @@ class WearActivityTest {
             assertTrue(requireViewById<ImageButton>(R.id.toggle).performClick())
             advance(1)
             assertEquals("00:19", time())
-            assertTrue(requireViewById<ImageButton>(R.id.reset).performClick())
+            holdReset()
             assertEquals(getString(R.string.tabata_4), requireViewById<Button>(R.id.second).text.toString())
         }
         controller.pause().stop().destroy()
@@ -155,7 +155,7 @@ class WearActivityTest {
             controller.resume()
             assertEquals("01:59", requireViewById<TextView>(R.id.clock).text.toString())
             assertEquals(getString(R.string.rest), requireViewById<TextView>(R.id.phase).text.toString())
-            assertTrue(requireViewById<ImageButton>(R.id.reset).performClick())
+            holdReset()
         }
         controller.pause().stop().destroy()
     }

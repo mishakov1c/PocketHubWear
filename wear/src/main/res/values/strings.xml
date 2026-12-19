@@ -42,6 +42,7 @@
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>
     <string name="restart">Start again</string>
+    <string name="hold_reset">Hold for 1 second to reset</string>
     <string name="reset">Reset and choose a preset</string>
     <string name="counter">%1$s %2$d/%3$d</string>
     <string name="overview">%1$s\n%2$s</string>
@@ -70,7 +71,7 @@
     <string name="phase_until">Phase ends at</string>
     <string name="finish_at">Finish at</string>
     <string name="wallet_storage_unavailable">Get cards again</string>
-    <string name="about_watch">About</string>
+    <string name="about_watch">Updates</string>
     <string name="update_version">Version: %1$s</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>

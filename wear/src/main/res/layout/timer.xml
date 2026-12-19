@@ -48,11 +48,11 @@
             android:src="@drawable/pause"
             android:tint="@android:color/black" />
 
-        <ImageButton
+        <dev.mishakov.pockethub.wear.TimerResetButton
             android:id="@+id/reset"
             style="@style/TimerButton"
             android:layout_marginStart="@dimen/action_gap"
-            android:contentDescription="@string/reset"
+            android:contentDescription="@string/hold_reset"
             android:src="@drawable/reset" />
     </LinearLayout>
 </dev.mishakov.pockethub.wear.TimerFace>

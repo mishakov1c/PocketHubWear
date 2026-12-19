@@ -125,7 +125,7 @@ class AboutWatchTest {
         assertTrue(view(R.id.watch_settings).isAttachedToWindow)
         click(R.id.watch_settings)
         assertTrue(view(R.id.about).isAttachedToWindow)
-        assertTrue(text(R.id.about).contains("приложении"))
+        assertEquals("Обновления", text(R.id.about))
         click(R.id.about)
         val page = activity.requireViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ScrollView
         page.measure(exact, exact)
@@ -135,7 +135,7 @@ class AboutWatchTest {
         assertUpdateButtonsOnly()
         assertTrue(check.isEnabled && check.visibility == View.VISIBLE)
         assertEquals("Проверить обновления", text(R.id.update_check))
-        assertEquals("0.2.0-beta.2", BuildConfig.VERSION_NAME.removeSuffix("-dev"))
+        assertEquals("0.2.0-beta.3", BuildConfig.VERSION_NAME.removeSuffix("-dev"))
         assertEquals(activity.getString(R.string.update_version, BuildConfig.VERSION_NAME), text(R.id.about_current))
         assertEquals(View.GONE, view(R.id.update_apply).visibility)
         activity.watchBack()

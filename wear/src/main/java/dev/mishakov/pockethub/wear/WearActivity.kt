@@ -124,10 +124,18 @@ class WearActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) wallet.focusLost()
+        if (!hasFocus) {
+            cancelReset()
+            wallet.focusLost()
+        }
+    }
+
+    private fun cancelReset() {
+        findViewById<TimerResetButton>(R.id.reset)?.cancelHold()
     }
 
     override fun onPause() {
+        cancelReset()
         if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.ACTIVITY, "pause mode=$mode")
         visible = false
         handler.removeCallbacks(tick)
@@ -175,6 +183,7 @@ class WearActivity : Activity() {
     }
 
     private fun show(kind: TimerKind?) {
+        cancelReset()
         panel = Panel.HOME
         customEditor.close()
         if (about.active) about.close()
@@ -215,15 +224,19 @@ class WearActivity : Activity() {
                 setContentView(R.layout.timer)
                 requireViewById<TextView>(R.id.title).setText(kind.label())
                 requireViewById<ImageButton>(R.id.toggle).setOnClickListener {
+                    cancelReset()
                     if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.PAUSE,
                         "toggle kind=$kind wasPaused=${timers[kind]?.paused} restart=${previous[kind]?.finished == true}")
                     timers.toggle(kind, SystemClock.elapsedRealtime(), restart = previous[kind]?.finished == true)
                     TimerService.sync(this, kind)
                     render()
                 }
-                requireViewById<ImageButton>(R.id.reset).setOnClickListener {
+                requireViewById<TimerResetButton>(R.id.reset).setOnClickListener {
+                    if (!visible || dim != null || mode != kind || timers[kind] == null ||
+                        findViewById<View>(R.id.reset) !== it) return@setOnClickListener
                     if (TimerTrace.enabled(this)) TimerTrace.record(this, TimerTrace.Event.RESET, "kind=$kind")
                     timers.reset(kind)
+                    it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                     TimerService.sync(this, kind)
                     previous.remove(kind)
                     show(kind)
@@ -355,6 +368,7 @@ class WearActivity : Activity() {
     }
 
     internal fun updateAmbient(state: Dim?) {
+        if (state != null) cancelReset()
         if (mode?.let { timers[it] } == null) return
         dim = state
         render()
@@ -383,6 +397,7 @@ class WearActivity : Activity() {
         val phaseName = getString(sample.phase.label())
         val color = getColor(if (session.plan.kind == TimerKind.TABATA) R.color.tabata else R.color.pomodoro)
         face.display(sample, color)
+        requireViewById<TimerResetButton>(R.id.reset).display(sample.finished)
         requireViewById<TextView>(R.id.phase).apply {
             text = if (session.paused) getString(R.string.paused) else phaseName
             setTextColor(color)

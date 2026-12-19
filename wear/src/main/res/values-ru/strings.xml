@@ -41,6 +41,7 @@
     <string name="pause">Приостановить</string>
     <string name="resume">Продолжить</string>
     <string name="restart">Начать заново</string>
+    <string name="hold_reset">Для сброса удерживайте 1 секунду</string>
     <string name="reset">Сбросить и выбрать интервал</string>
     <string name="counter">%1$s %2$d/%3$d</string>
     <string name="overview">%1$s\n%2$s</string>
@@ -69,7 +70,7 @@
     <string name="phase_until">Этап до</string>
     <string name="finish_at">Финиш в</string>
     <string name="wallet_storage_unavailable">Получить карты заново</string>
-    <string name="about_watch">О приложении</string>
+    <string name="about_watch">Обновления</string>
     <string name="update_version">Версия: %1$s</string>
     <string name="update_check">Проверить обновления</string>
     <string name="update_checking">Проверяем…</string>

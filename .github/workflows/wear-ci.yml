@@ -1,4 +1,4 @@
-name: Check Wear beta 0.2.0-beta.2
+name: Check Wear beta 0.2.0-beta.3
 
 on:
   push:
@@ -40,13 +40,13 @@ jobs:
             -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \
             --no-daemon --console=plain --max-workers=3
 
-      - name: Show module assertion details on test failure
+      - name: Show assertion details on test failure
         if: failure()
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as tree
-          for path in Path("wear/build/test-results").glob("*/TEST-*.WatchModulesTest.xml"):
+          for path in Path("wear/build/test-results").glob("*/TEST-*.xml"):
               for failure in tree.parse(path).iter("failure"):
                   print((failure.text or "")[:3500])
                   break
@@ -60,7 +60,7 @@ jobs:
       - name: Keep the unsigned release candidate for independent verification
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: PocketHubWear-0.2.0-beta.2-unsigned
+          name: PocketHubWear-0.2.0-beta.3-unsigned
           path: wear/build/outputs/apk/release/wear-release-unsigned.apk
           if-no-files-found: error
           compression-level: 0
