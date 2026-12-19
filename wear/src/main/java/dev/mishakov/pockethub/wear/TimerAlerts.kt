@@ -302,6 +302,8 @@ internal class TimerAlerts(context: Context) {
                     audio?.result(if (head >= frames - 1) "frames-consumed" else "short-head",
                         "a=$attemptId head=$head frames=$frames")
                 }.onFailure { audio?.failure("release-head", it, attemptId) }
+                // Discard this completed word's guard, never a newer word's lease.
+                if (mode == "voice" && SystemClock.elapsedRealtime() >= speechUntil) speechUntil = 0L
                 track.release()
             }, duration + 250L)
             return true

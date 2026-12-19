@@ -104,7 +104,10 @@ class CuePlanTest {
             (from * 48 + 3 until to * 48 step 2).count { notes[it - 2] < 0 && notes[it] >= 0 }
         assertEquals(125, crossings(0, 160))
         assertEquals(158, crossings(240, 400))
-        assertEquals(619, crossings(480, 950))
+        // 1319 Hz * 470 ms = 619.93 cycles. The final negative half-cycle
+        // returns to zero at the last frame of the click-free release ramp.
+        assertEquals(620, crossings(480, 950))
+        assertEquals(listOf(784, 988, 1319), listOf(finish.hz) + finish.laterNotes)
     }
 
     @Test fun signalsAreFiniteNonSilentPcmWithNoClicks() {

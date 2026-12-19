@@ -34,6 +34,10 @@ class TimerAudioDiagnosticTest {
         assertEquals(1, routes.count { it.third.startsWith("result=attempt") })
         assertTrue(routes.any { it.third.endsWith("mode=voice") })
         assertTrue(routes.any { it.third.startsWith("result=submitted") })
+        // Even a second service/receiver must not interrupt a word in flight.
+        TimerAlerts(app).play(mapOf(TimerKind.TABATA to Chime.ZERO), Phase.REST, record)
+        assertEquals("result=voice-inflight", routes.last().third)
+        assertEquals(1, routes.count { it.third.startsWith("result=attempt") })
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         routes.clear()
         SignalOptions(sound = true, vibration = false).save(app, TimerKind.POMODORO)
