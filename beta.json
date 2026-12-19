@@ -4,19 +4,19 @@
     {
       "assets": [
         {
-          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0-beta.14/PocketHubWear-0.1.0-beta.14.apk",
+          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0/PocketHubWear-0.1.0.apk",
           "content_type": "application/vnd.android.package-archive",
-          "digest": "sha256:2885dc246f62403ac95fa8950dd821e735b19cd3ac542345e825a3a7aac335f1",
-          "name": "PocketHubWear-0.1.0-beta.14.apk",
+          "digest": "sha256:6fb42011641eaa5deca5b97ca1aaebf722a5fba472a65ef5fad38ec1adc5f23e",
+          "name": "PocketHubWear-0.1.0.apk",
           "size": 8328835,
           "state": "uploaded"
         }
       ],
-      "body": "## Русский\n- В табате за три секунды до смены этапа звучит один двойной сигнал. Продолжайте текущий этап до команды.\n- При смене этапа часы говорят «Работа» или «Отдых», если включены звук и голос на русском. Без голоса звучит длинный тон.\n- После последнего раунда вместо команды «Отдых» звучат три ноты. Перед обновлением завершите таймеры.\n\n## English\n- Tabata plays a single double beep three seconds before each transition. Keep going until the next cue.\n- At the transition, you hear a long tone or, with sound and voice enabled in Russian, the name of the new phase.\n- Three notes end the workout. There is no rest prompt after the final round. Finish active timers before updating.",
+      "body": "## Русский\n- Стабильная версия для Wear OS. Табата и Помодоро работают без телефона. Избранные карты можно получить из PocketHub.\n- Двойной сигнал предупреждает за три секунды. На смене этапа звучит «Работа» или «Отдых», если включены звук и голос на русском.\n- Завершите таймеры и обновите приложение поверх беты. Дальше часы будут проверять стабильный канал.\n\n## English\n- This stable Wear OS release includes standalone Tabata and Pomodoro timers and favorite cards from PocketHub.\n- A double beep warns you three seconds before the change. With Russian voice and sound enabled, you hear the new phase.\n- Finish active timers and install over the beta. Future update checks will use the stable channel.",
       "draft": false,
-      "prerelease": true,
-      "published_at": "2026-12-19T12:10:20Z",
-      "tag_name": "v0.1.0-beta.14"
+      "prerelease": false,
+      "published_at": "2026-12-19T12:39:38Z",
+      "tag_name": "v0.1.0"
     }
   ],
   "schema": 1

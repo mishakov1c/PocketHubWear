@@ -1,0 +1,23 @@
+{
+  "channel": "stable",
+  "releases": [
+    {
+      "assets": [
+        {
+          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0/PocketHubWear-0.1.0.apk",
+          "content_type": "application/vnd.android.package-archive",
+          "digest": "sha256:6fb42011641eaa5deca5b97ca1aaebf722a5fba472a65ef5fad38ec1adc5f23e",
+          "name": "PocketHubWear-0.1.0.apk",
+          "size": 8328835,
+          "state": "uploaded"
+        }
+      ],
+      "body": "## Русский\n- Стабильная версия для Wear OS. Табата и Помодоро работают без телефона. Избранные карты можно получить из PocketHub.\n- Двойной сигнал предупреждает за три секунды. На смене этапа звучит «Работа» или «Отдых», если включены звук и голос на русском.\n- Завершите таймеры и обновите приложение поверх беты. Дальше часы будут проверять стабильный канал.\n\n## English\n- This stable Wear OS release includes standalone Tabata and Pomodoro timers and favorite cards from PocketHub.\n- A double beep warns you three seconds before the change. With Russian voice and sound enabled, you hear the new phase.\n- Finish active timers and install over the beta. Future update checks will use the stable channel.",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2026-12-19T12:39:38Z",
+      "tag_name": "v0.1.0"
+    }
+  ],
+  "schema": 1
+}
