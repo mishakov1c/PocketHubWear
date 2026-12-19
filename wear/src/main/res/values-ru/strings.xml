@@ -79,7 +79,7 @@
     <string name="update_unavailable">Не удалось проверить. Проверьте интернет.</string>
     <string name="update_button">Обновить</string>
     <string name="update_permission_granted">Разрешение получено. Нажмите «Обновить».</string>
-    <string name="update_permission_denied">Установка не разрешена. Откройте GitHub.</string>
+    <string name="update_permission_denied">Установка не разрешена. Скачайте APK для часов на телефоне или ПК с github.com/mishakov1c/PocketHubWear/releases</string>
     <string name="update_timer_running">Сначала завершите или сбросьте таймер.</string>
     <string name="update_downloading">Скачиваем…</string>
     <string name="update_download_failed">Не удалось скачать.</string>
@@ -87,13 +87,10 @@
     <string name="update_confirm_system">Подтвердите установку на часах.</string>
     <string name="update_cancelled">Обновление отменено.</string>
     <string name="update_installed">Обновление установлено.</string>
-    <string name="update_manual">Установите APK для часов с GitHub через телефон или ПК.</string>
-    <string name="update_manual_in_browser">На телефоне или ПК: github.com/mishakov1c/PocketHubWear/releases</string>
-    <string name="update_github">Открыть GitHub</string>
+    <string name="update_manual">Скачайте APK для часов на телефоне или ПК с github.com/mishakov1c/PocketHubWear/releases</string>
     <string name="voice_phases">Озвучка фаз</string>
     <string name="voice_phases_on">Голос вкл.</string>
     <string name="voice_phases_off">Голос выкл.</string>
-    <string name="audio_trace_title">Диагностика звука</string>
     <string name="audio_trace_running">Журнал включён · 30 мин</string>
     <string name="audio_trace_off">Журнал выключен</string>
     <string name="audio_trace_start">Начать запись</string>

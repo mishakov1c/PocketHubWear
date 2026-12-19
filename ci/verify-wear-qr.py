@@ -60,7 +60,13 @@ for px, font in [(384, "1.0"), (404, "1.5")]:
     shell("am", "force-stop", app)
     shell("am", "start", "-W", "-n", f"{app}/dev.mishakov.pockethub.wear.WearActivity")
     tap(by_id("about"))
-    tap(by_id("audio_trace"))
+    find(by_id("update_check"))
+    assert not any(by_id(name)(node) for node in tree() for name in ("update_github", "audio_trace"))
+    # The release has no trace viewer entry point. Only the synthetic APK exposes
+    # this fixture, so we can still verify real QR pixels and old report contents.
+    shell("am", "force-stop", app)
+    shell("am", "start", "-W", "-n", f"{app}/dev.mishakov.pockethub.wear.WearActivity",
+          "--ez", "phwSyntheticTraceViewer", "true")
     find(by_word("Audio capture is off"))
     # Both labels are explicit on the upgraded UI; scroll only the action lists.
     for label in ("Capture log", "Read with phone (QR)"):
@@ -80,5 +86,5 @@ for px, font in [(384, "1.0"), (404, "1.5")]:
     find(by_word(title))
     assert screenshot("back", px) == first
     tap(by_word("Cancel"))
-    find(by_id("audio_trace"))
+    find(by_id("update_check"))
     print(f"Wear {px // 2}dp font={font}: first, next and back decoded from masked simulator screen; controls verified.")

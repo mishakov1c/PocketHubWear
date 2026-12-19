@@ -104,6 +104,16 @@ class AboutWatchTest {
     private fun view(id: Int) = activity.requireViewById<View>(id)
     private fun text(id: Int) = activity.requireViewById<TextView>(id).text.toString()
 
+    private fun assertUpdateButtonsOnly() {
+        val buttons = mutableListOf<Int>()
+        fun visit(v: View) {
+            if (v is Button) buttons.add(v.id)
+            if (v is ViewGroup) repeat(v.childCount) { visit(v.getChildAt(it)) }
+        }
+        visit(view(android.R.id.content))
+        assertEquals(listOf(R.id.update_check, R.id.update_apply), buttons)
+    }
+
     @Test fun actualHomeLinksToAboutAndBackWithCompactScrollableControls() {
         val size = (activity.resources.configuration.screenWidthDp * activity.resources.displayMetrics.density).roundToInt()
         val exact = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
@@ -120,11 +130,38 @@ class AboutWatchTest {
         page.layout(0, 0, size, size)
         val check = view(R.id.update_check)
         assertTrue(check.width in 1..size && check.height <= size)
-        assertEquals("0.1.0", BuildConfig.VERSION_NAME.removeSuffix("-dev"))
+        assertUpdateButtonsOnly()
+        assertTrue(check.isEnabled && check.visibility == View.VISIBLE)
+        assertEquals("Проверить обновления", text(R.id.update_check))
+        assertEquals("0.2.0-beta.1", BuildConfig.VERSION_NAME.removeSuffix("-dev"))
         assertEquals(activity.getString(R.string.update_version, BuildConfig.VERSION_NAME), text(R.id.about_current))
         assertEquals(View.GONE, view(R.id.update_apply).visibility)
         activity.watchBack()
         assertNotNull(activity.findViewById<View>(R.id.wallet))
+    }
+
+    @Test @Config(qualifiers = "en-rUS-sw160dp-w160dp-h160dp-round-watch-xhdpi")
+    fun englishAboutPageHasOnlyUpdaterControls() {
+        click(R.id.about)
+        assertUpdateButtonsOnly()
+        assertEquals(activity.getString(R.string.update_check), text(R.id.update_check))
+        assertTrue(view(R.id.update_check).isEnabled)
+        assertEquals(View.VISIBLE, view(R.id.update_check).visibility)
+        assertEquals(View.GONE, view(R.id.update_apply).visibility)
+        assertTrue(activity.getString(R.string.update_manual).contains("github.com/mishakov1c/PocketHubWear/releases"))
+    }
+
+    @Test fun unavailableInstallerStillExplainsManualUpdateWithoutExternalButtons() {
+        permission = InstallAccess.UNAVAILABLE
+        current = false
+        page.open()
+        click(R.id.update_check)
+        waitForWorker()
+        assertUpdateButtonsOnly()
+        assertEquals(View.GONE, view(R.id.update_apply).visibility)
+        assertEquals(activity.getString(R.string.update_manual), text(R.id.update_status))
+        assertTrue(text(R.id.update_status).contains("github.com/mishakov1c/PocketHubWear/releases"))
+        assertEquals(0, downloads)
     }
 
     @Test fun explicitCheckShowsCurrentOrNewVersionWithoutDownloading() {
@@ -157,6 +194,8 @@ class AboutWatchTest {
         page.onResume() // the operator denied or left Settings.
         assertEquals(View.GONE, view(R.id.update_apply).visibility)
         assertEquals(activity.getString(R.string.update_permission_denied), text(R.id.update_status))
+        assertTrue(text(R.id.update_status).contains("github.com/mishakov1c/PocketHubWear/releases"))
+        assertUpdateButtonsOnly()
         assertEquals(0, downloads)
 
         page.close()

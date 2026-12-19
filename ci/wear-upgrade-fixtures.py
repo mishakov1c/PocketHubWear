@@ -25,13 +25,25 @@ hook = "        super.onCreate(savedInstanceState)\n"
 if s.count(hook) != 1:
     raise SystemExit("unexpected activity entry")
 fixture = '''
+        // Upgrade-lab only: retain QR rendering coverage outside the actual About screen.
+        if (intent.getBooleanExtra("phwSyntheticTraceViewer", false)) {
+            check(packageName == "dev.mishakov.pockethub.upgradelab")
+            window.decorView.post {
+                about.open()
+                TimerTrace.show(this)
+            }
+        }
         intent.getStringExtra("phwSyntheticTraceOperation")?.let { action ->
             Thread {
                 check(packageName == "dev.mishakov.pockethub.upgradelab")
+                val workoutId = "11111111111111111111111111111111"
                 val traceFile = java.io.File(noBackupFilesDir, "timer-audio-trace-v1.txt")
                 when (action) {
                     "seed" -> {
                         check(!traceFile.exists())
+                        WorkoutTrace.open(this, workoutId, "kind=TABATA rounds=8")
+                        WorkoutTrace.record(this, workoutId, "AUDIO", "cue=WORK1_edge result=submitted")
+                        WorkoutTrace.close(this, workoutId, "completed")
                         TimerTrace.begin(this)
                         repeat(40) { i ->
                             TimerTrace.record(this, TimerTrace.Event.TICK,
@@ -46,14 +58,28 @@ fixture = '''
                             if (!traceFile.isFile || !traceFile.readText().contains("wake stale")) Thread.sleep(50)
                         }
                     }
-                    "verify" -> Unit
+                    "verify" -> {
+                        check(!TimerTrace.enabled(this))
+                        check(!getSharedPreferences("timer_audio_trace", android.content.Context.MODE_PRIVATE).contains("until"))
+                        TimerTrace.record(this, TimerTrace.Event.TICK, "after-upgrade")
+                    }
                     else -> error("not a synthetic trace operation")
                 }
                 val report = TimerTrace.report(this)
                 check(traceFile.isFile && traceFile.readText() == report)
                 check(report.lineSequence().count { " TICK kind=TABATA " in it } == 40)
                 check(report.contains("wake stale") && report.contains("marker done"))
-                val digest = java.security.MessageDigest.getInstance("SHA-256").digest(report.encodeToByteArray())
+                if (action == "seed") {
+                    // Recreate the old opt-in lease before replacement, without rewriting the log.
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    check(getSharedPreferences("timer_audio_trace", android.content.Context.MODE_PRIVATE).edit()
+                        .putLong("start", started).putLong("until", started + 1_800_000L).commit())
+                }
+                val training = WorkoutTrace.reports(this).single()
+                check(training.id == workoutId && training.body.contains("state=closed"))
+                check(training.body.contains("cue=WORK1_edge result=submitted"))
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((report + training.body).encodeToByteArray())
                     .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
                 android.util.Log.i("PHWEmulatorFixture", "TRACE-HASH " + digest)
             }.start()

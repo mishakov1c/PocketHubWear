@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -280,20 +279,9 @@ internal class AboutWatchScreen(
         }
     }
 
-    private fun openLink() {
-        val target = candidate?.releasePage ?: WearUpdate.RELEASES
-        try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)).addCategory(Intent.CATEGORY_BROWSABLE))
-        } catch (_: RuntimeException) {
-            status = R.string.update_manual_in_browser
-            render()
-        }
-    }
-
     private fun render() {
         if (!active || !resumed || activity.isFinishing) return
         activity.setContentView(R.layout.wear_about)
-        activity.requireViewById<Button>(R.id.audio_trace).setOnClickListener { TimerTrace.show(activity) }
         val current = runCatching { installer.installedVersion }.getOrDefault("").ifBlank { "—" }
         activity.requireViewById<TextView>(R.id.about_current).text = activity.getString(R.string.update_version, current)
         val release = candidate
@@ -316,10 +304,6 @@ internal class AboutWatchScreen(
         }
         activity.requireViewById<TextView>(R.id.update_notes).apply {
             if (release?.notes.isNullOrBlank()) visibility = View.GONE else text = release?.notes
-        }
-        activity.requireViewById<Button>(R.id.update_github).apply {
-            visibility = if (busy) View.GONE else View.VISIBLE
-            setOnClickListener { if (it.isAttachedToWindow && foreground()) openLink() }
         }
     }
 

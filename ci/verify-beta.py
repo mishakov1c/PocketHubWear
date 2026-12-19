@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import zipfile
 from xml.etree import ElementTree as ET
 
 ROOT = Path("wear/build")
@@ -30,14 +31,14 @@ def verify_tests(variant):
     require(all(int(s.get(k)) == 0 for s in suites for k in ("skipped", "errors", "failures")),
             f"{variant}: some tests did not pass")
     count = sum(int(s.get("tests")) for s in suites)
-    require(count >= 200, f"{variant}: insufficient test coverage: {count}")
+    require(count >= 207, f"{variant}: insufficient test coverage: {count}")
     print(f"{variant}: {count} tests passed, none skipped")
 
 
 def verify_apk(variant):
     debug = variant == "debug"
     app = "dev.mishakov.pockethub.release" + (".dev" if debug else "")
-    version = "0.1.0" + ("-dev" if debug else "")
+    version = "0.2.0-beta.1" + ("-dev" if debug else "")
     apk = ROOT / "outputs/apk" / variant / f"wear-{variant}-unsigned.apk"
     subprocess.run([TOOLS / "zipalign", "-c", "-P", "16", "4", apk], check=True)
     signature = subprocess.run([TOOLS / "apksigner", "verify", apk], capture_output=True, text=True)
@@ -48,7 +49,7 @@ def verify_apk(variant):
     )
     require(f'package="{app}"' in manifest, f"{variant}: package")
     for key, value in {
-        "versionCode": "15", "versionName": f'"{version}"', "minSdkVersion": "30",
+        "versionCode": "16", "versionName": f'"{version}"', "minSdkVersion": "30",
         "targetSdkVersion": "36", "allowBackup": "false", "fullBackupContent": "false",
         "usesCleartextTraffic": "false",
     }.items():
@@ -79,6 +80,12 @@ def verify_apk(variant):
     require(any('="com.google.android.wearable"' in s for s in shared) and
             all(re.search(r":required\(.*?\)=false\b", s) for s in shared),
             f"{variant}: missing or required ambient library")
+    with zipfile.ZipFile(apk) as archive:
+        # Test-only entry points belong solely to the disposable upgrade fixture.
+        for part in archive.namelist():
+            if part.endswith(".dex"):
+                payload = archive.read(part)
+                require(b"phwSyntheticTraceViewer" not in payload, f"{variant}: test viewer hook in APK")
     receivers = [s for s in sections if s.startswith("receiver ")]
     require(len(receivers) == 1 and '="dev.mishakov.pockethub.wear.TimerWakeReceiver"' in receivers[0]
             and re.search(r":exported\(.*?\)=false\b", receivers[0])

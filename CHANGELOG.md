@@ -1,3 +1,8 @@
+## 0.2.0-beta.1
+
+- Removed “Open GitHub” and “Audio diagnostics” from About. Update checks and manual installation instructions remain available.
+- Updating stops diagnostic capture. Existing logs stay in private storage. Export any reports you need before installing this beta.
+
 ## 0.1.0
 
 - First stable Wear OS release following manual acceptance of 0.1.0-beta.14. The app retains the tested Tabata cues, Pomodoro, wallet and optional workout diagnostics.

@@ -105,6 +105,16 @@ class WearUpdateTest {
         assertFalse(SystemWearInstaller.isNewOfficialWearArchive(apk(previous, 14L), apk(stable, 14L), stable))
     }
 
+    @Test fun nextBetaRequiresExplicitOptInAndCanUpdateAnExistingWearInstallation() {
+        val stable = "0.1.0"
+        val beta = "0.2.0-beta.1"
+        val catalog = feed(row(beta), row(stable))
+        assertNull(GitHubWearUpdates.candidate(catalog, version(stable), ru))
+        assertEquals(beta, GitHubWearUpdates.candidate(catalog, version("0.1.0-beta.14"), ru)?.name)
+        assertNull(GitHubWearUpdates.candidate(catalog, version(beta), ru))
+        assertTrue(SystemWearInstaller.isNewOfficialWearArchive(apk(stable, 15L), apk(beta, 16L), beta))
+    }
+
     @Test fun rejectsUnexpectedAssetNameUrlSizeAndDuplicateMetadata() {
         val bad = listOf(
             row("0.1.1-beta.1", asset = "PocketHub-0.1.1-beta.1.apk"),

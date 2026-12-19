@@ -60,13 +60,5 @@
             android:lineSpacingExtra="2dp"
             android:textAppearance="@android:style/TextAppearance.Material.Small"
             android:textSize="12sp" />
-        <Button
-            android:id="@+id/update_github"
-            style="@style/MenuButton"
-            android:text="@string/update_github" />        <Button
-            android:id="@+id/audio_trace"
-            style="@style/HomeButton"
-            android:text="@string/audio_trace_title" />
-
     </LinearLayout>
 </ScrollView>

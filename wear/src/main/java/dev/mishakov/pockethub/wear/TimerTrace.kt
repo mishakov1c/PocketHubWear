@@ -30,38 +30,24 @@ internal object TimerTrace {
     private val reportPending = AtomicBoolean(false)
     private val lines = ArrayDeque<String>()
     private lateinit var store: AtomicFile
-    private lateinit var prefs: android.content.SharedPreferences
     private var loaded = false
     private var start = 0L
     private var until = 0L
     private var queued = false
-    private var generation = 0
     private var hideSaved = false
 
     enum class Event { START, PAUSE, RESET, ACTIVITY, TICK, WAKE, ARMED, LEASE, SERVICE, ROUTE, AUDIO, END, SKIP, HAPTIC }
     private fun init(context: Context) {
         if (loaded) return
         val app = context.applicationContext
-        prefs = app.getSharedPreferences("timer_audio_trace", Context.MODE_PRIVATE)
         store = AtomicFile(File(app.noBackupFilesDir, "timer-audio-trace-v1.txt"))
-        start = prefs.getLong("start", 0L)
-        until = prefs.getLong("until", 0L)
-        if (until - start != LENGTH_MS || SystemClock.elapsedRealtime() < start) until = 0L
-        // Keep normal timer startup and callbacks free of any trace file read.
-        loaded = true
-        if (until > SystemClock.elapsedRealtime()) {
-            val snapshotGeneration = generation
-            worker.execute {
-                val previous = saved().lineSequence().filter { it.isNotBlank() }.take(MAX_LINES).toList()
-                synchronized(lock) {
-                    if (generation == snapshotGeneration && previous.isNotEmpty()) {
-                        val merged = (previous + lines).takeLast(MAX_LINES)
-                        lines.clear()
-                        lines.addAll(merged)
-                    }
-                }
-            }
+        // A pre-upgrade capture must not resume without a visible stop control.
+        // Retire only its lease. stop() would flush an empty buffer over the saved log.
+        val previous = app.getSharedPreferences("timer_audio_trace", Context.MODE_PRIVATE)
+        if (previous.contains("until") || previous.contains("start")) {
+            previous.edit().remove("until").remove("start").apply()
         }
+        loaded = true
     }
 
     fun enabled(context: Context): Boolean = synchronized(lock) {
@@ -73,18 +59,15 @@ internal object TimerTrace {
     fun begin(context: Context) = synchronized(lock) {
         init(context)
         lines.clear()
-        generation++
         hideSaved = true
         start = SystemClock.elapsedRealtime()
         until = start + LENGTH_MS
-        prefs.edit().putLong("start", start).putLong("until", until).apply()
         record(context, Event.START, "trace=1 pcm=bundled tts=none focus=none")
     }
 
     fun stop(context: Context) = synchronized(lock) {
         init(context)
         until = 0
-        prefs.edit().remove("until").apply()
         schedule()
     }
 
@@ -104,7 +87,6 @@ internal object TimerTrace {
     fun clear(context: Context) = synchronized(lock) {
         stop(context)
         lines.clear()
-        generation++
         hideSaved = true
         schedule()
     }
