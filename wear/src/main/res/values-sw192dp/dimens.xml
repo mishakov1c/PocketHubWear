@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="button_width">138dp</dimen>
-    <dimen name="phase_width">128dp</dimen>
-    <dimen name="clock_width">168dp</dimen>
-    <dimen name="clock_height">54dp</dimen>
+    <dimen name="clock_padding">16dp</dimen>
+    <dimen name="action_inset">7dp</dimen>
+    <dimen name="action_gap">6dp</dimen>
+    <dimen name="home_button_width">126dp</dimen>
+    <dimen name="home_inset">5dp</dimen>
+    <dimen name="home_title_height">20dp</dimen>
+    <dimen name="custom_start_inset">26dp</dimen>
+    <dimen name="wallet_width">146dp</dimen>
+    <dimen name="wallet_height">112dp</dimen>
+    <dimen name="wallet_row_height">56dp</dimen>
 </resources>

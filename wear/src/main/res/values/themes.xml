@@ -31,11 +31,22 @@
         <item name="android:autoSizeMaxTextSize">16sp</item>
     </style>
 
+    <style name="HomeButton" parent="MenuButton">
+        <item name="android:layout_width">@dimen/home_button_width</item>
+        <item name="android:layout_marginTop">0dp</item>
+        <item name="android:background">@drawable/home_action</item>
+        <item name="android:paddingVertical">@dimen/home_inset</item>
+    </style>
+
+    <style name="TimerLabel" parent="CenteredLabel">
+        <item name="android:autoSizeMinTextSize">8sp</item>
+    </style>
+
     <style name="TimerButton">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
-        <item name="android:background">@drawable/action</item>
-        <item name="android:padding">10dp</item>
+        <item name="android:background">@drawable/timer_action</item>
+        <item name="android:padding">11dp</item>
         <item name="android:scaleType">fitCenter</item>
     </style>
 </resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/wear_ring"
+    android:gravity="center"
+    android:importantForAutofill="noExcludeDescendants"
+    android:importantForContentCapture="noExcludeDescendants"
+    android:orientation="vertical"
+    android:paddingBottom="20dp"
+    android:saveEnabled="false">
+
+    <!-- Keep the viewport centered on the circle. Only the small heading sits above it. -->
+    <TextView
+        android:id="@+id/title"
+        style="@style/CenteredLabel"
+        android:layout_width="80dp"
+        android:layout_height="20dp"
+        android:autoSizeMinTextSize="10sp"
+        android:drawableEnd="@drawable/receive"
+        android:drawablePadding="2dp"
+        android:accessibilityHeading="true"
+        android:text="@string/wallet"
+        android:textColor="@color/accent" />
+
+    <ScrollView
+        android:id="@+id/wallet_scroll"
+        android:layout_width="@dimen/wallet_width"
+        android:layout_height="@dimen/wallet_height"
+        android:fillViewport="true"
+        android:saveEnabled="false"
+        android:scrollbars="vertical"
+        android:scrollbarSize="2dp"
+        android:scrollbarStyle="insideInset">
+
+        <LinearLayout
+            android:id="@+id/wallet_rows"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:saveEnabled="false" />
+    </ScrollView>
+</LinearLayout>

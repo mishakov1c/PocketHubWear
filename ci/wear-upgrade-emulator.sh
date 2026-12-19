@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Disposable, lab-only APKs. No publishing, real devices or production package/signature.
+set -euo pipefail
+WORKFLOW_DIR="$(cd "$(dirname "$0")" && pwd)"
+export JAVA_HOME="$JAVA_HOME_21_X64"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/wear-upgrade-avds"
+export ANDROID_USER_HOME="$RUNNER_TEMP/wear-upgrade-android-user"
+mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+image='system-images;android-36;android-wear-signed;x86_64'
+lab="$RUNNER_TEMP/pockethubwear-upgrade-fixture"
+app=dev.mishakov.pockethub.upgradelab
+tools="$ANDROID_HOME/build-tools/36.0.0"
+serial=emulator-5556
+bootlog="$RUNNER_TEMP/wear-upgrade-boot.log"
+
+test -c /dev/kvm
+# This permission affects only the runner's virtual CPU accelerator, not the watch.
+sudo chmod a+rw /dev/kvm
+sdkmanager "emulator" "platform-tools" "$image"
+echo no | avdmanager create avd -n phw_lifecycle_lab -k "$image" -d wearos_large_round -p "$ANDROID_AVD_HOME/phw_lifecycle_lab.avd"
+test -r "$ANDROID_AVD_HOME/phw_lifecycle_lab.ini"
+emulator -list-avds | grep -Fx phw_lifecycle_lab
+adb start-server
+emulator -avd phw_lifecycle_lab -port 5556 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >"$bootlog" 2>&1 &
+emulator_pid=$!
+trap 'kill "$emulator_pid" 2>/dev/null || true; tail -35 "$bootlog"' EXIT
+sleep 5
+kill -0 "$emulator_pid"
+
+python3 ci/wear-upgrade-fixtures.py "$lab"
+cd "$RUNNER_TEMP"
+curl --proto '=https' --proto-redir '=https' -fLsS --retry 3 -o gradle.zip \
+  https://services.gradle.org/distributions/gradle-9.6.1-bin.zip
+echo '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  gradle.zip' | sha256sum -c -
+unzip -q gradle.zip
+cd "$lab"
+keytool -genkeypair -alias synthetic -keystore "$lab/fixture.p12" -storepass discarded-fixture \
+  -dname CN=PocketHubWear-Synthetic-Test -keyalg RSA -keysize 2048 -validity 3
+
+build() {
+  local apk="$1"
+  local gradle="$RUNNER_TEMP/gradle-9.6.1/bin/gradle" output
+  local args=(--init-script "$WORKFLOW_DIR/maven-central-mirror.init.gradle" :wear:assembleRelease -Pandroid.builder.sdkDownload=false
+    -Pkotlin.compiler.execution.strategy=in-process --no-daemon --console=plain --max-workers=3)
+  output="$(mktemp "$RUNNER_TEMP/wear-upgrade-gradle.XXXXXX")"
+  if ! "$gradle" "${args[@]}" 2>&1 | tee "$output"; then
+    # The first lab runner got an upstream 429 before dependency resolution could complete.
+    # Retry only a diagnosed Maven throttle, not build, installation, or acceptance failures.
+    if grep -Fq 'Received status code 429' "$output" && grep -Fq 'maven-central.storage-download.googleapis.com/maven2/' "$output"; then
+      sleep 20
+      "$gradle" "${args[@]}"
+    else
+      return 1
+    fi
+  fi
+  "$tools/apksigner" sign --ks "$lab/fixture.p12" --ks-pass pass:discarded-fixture \
+    --out "$apk" wear/build/outputs/apk/release/wear-release-unsigned.apk
+  "$tools/apksigner" verify "$apk"
+  "$tools/aapt2" dump badging "$apk" | grep -F "package: name='$app'"
+}
+
+# Construct the old fixture from the previously published source, not from this candidate.
+# Both test APKs share a disposable signer, ID and directed synthetic card payload.
+old="$RUNNER_TEMP/pockethubwear-previous-source"
+git clone --depth 1 --branch v0.1.0-beta.14 \
+  https://github.com/mishakov1c/PocketHubWear.git "$old"
+test "$(git -C "$old" rev-parse HEAD)" = 2c18da8fcc6c486eb25643b9c3ca3bf1bff27de4
+(cd "$old"; python3 "$WORKFLOW_DIR/wear-upgrade-fixtures.py" "$lab/previous")
+(cd "$lab/previous"; build "$lab/first.apk")
+build "$lab/next.apk"
+
+a() { adb -s "$serial" "$@"; }
+timeout 200 adb -s "$serial" wait-for-device
+booted=''
+for i in $(seq 1 90); do
+  booted="$(a shell getprop sys.boot_completed | tr -d '\r')"
+  [[ "$booted" == 1 ]] && break
+  sleep 2
+done
+[[ "$booted" == 1 ]]
+[[ "$(a shell getprop ro.build.version.sdk | tr -d '\r')" == 36 ]]
+a shell pm list features | grep -Fx 'feature:android.hardware.type.watch'
+a shell input keyevent KEYCODE_WAKEUP
+a shell wm dismiss-keyguard
+a install "$lab/first.apk"
+
+verify() {
+  local action="$1" version="$2" got=''
+  a shell am force-stop "$app"
+  a logcat -c
+  a shell am start -W -n "$app/dev.mishakov.pockethub.wear.WearActivity" \
+    --es phwSyntheticWalletOperation "$action"
+  for i in $(seq 1 30); do
+    got="$(a logcat -d -s PHWEmulatorFixture:I)"
+    if grep -Fq "PASS code=$version action=$action" <<<"$got"; then echo "$got"; return 0; fi
+    sleep 1
+  done
+  a logcat -d -s AndroidRuntime:E
+  return 1
+}
+verify seed 14
+verify verify 14
+
+trace_check() {
+  local action="$1" out=''
+  a shell am force-stop "$app"
+  a logcat -c
+  a shell am start -W -n "$app/dev.mishakov.pockethub.wear.WearActivity" \
+    --es phwSyntheticTraceOperation "$action" >&2
+  for i in $(seq 1 30); do
+    out="$(a logcat -d -s PHWEmulatorFixture:I)"
+    if grep -Eq 'TRACE-HASH [0-9a-f]{64}' <<<"$out"; then
+      sed -nE 's/.*TRACE-HASH ([0-9a-f]{64}).*/\1/p' <<<"$out"
+      return 0
+    fi
+    sleep 1
+  done
+  a logcat -d -s AndroidRuntime:E >&2
+  return 1
+}
+old_trace="$(trace_check seed)"
+# Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
+a install -r "$lab/next.apk"
+a shell dumpsys package "$app" | grep -E 'versionCode=15([^0-9]|$)'
+new_trace="$(trace_check verify)"
+test "$old_trace" = "$new_trace"
+echo "Existing beta.14 captured trace preserved byte-for-byte: $new_trace"
+verify verify 15
+verify clear 15
+verify verify-empty 15
+zxing="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.4" -name 'core-3.5.4.jar' -type f -print -quit)"
+test -r "$zxing"
+python3 "$WORKFLOW_DIR/verify-wear-qr.py" "$serial" "$app" "$lab" "$zxing"
+echo 'API 36 Wear: encrypted fixture survived process death and signed in-place update; clear persisted.'

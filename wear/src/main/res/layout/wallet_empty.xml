@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/wear_ring"
+    android:gravity="center"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/title"
+        style="@style/CenteredLabel"
+        android:layout_width="108dp"
+        android:layout_height="24dp"
+        android:text="@string/wallet"
+        android:textColor="@color/accent" />
+
+    <!-- Keep the last line reachable with enlarged system fonts. -->
+    <ScrollView
+        android:layout_width="116dp"
+        android:layout_height="76dp"
+        android:fillViewport="true">
+
+        <TextView
+            android:id="@+id/wallet_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="3dp"
+            android:text="@string/wallet_empty"
+            android:textColor="@color/neutral"
+            android:textSize="13sp" />
+    </ScrollView>
+</LinearLayout>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="wallet_width">156dp</dimen>
+    <dimen name="wallet_height">144dp</dimen>
+    <dimen name="wallet_row_height">48dp</dimen>
+</resources>

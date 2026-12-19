@@ -1,0 +1,82 @@
+name: Check Wear stable 0.1.0
+
+on:
+  push:
+    branches:
+      - codex/wear-stable-010
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/codex/wear-stable-010'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Test, lint and assemble unsigned debug and release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --proto-redir '=https' -fLsS --retry 3 -o gradle.zip \
+            https://services.gradle.org/distributions/gradle-9.6.1-bin.zip
+          echo '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  gradle.zip' | sha256sum -c -
+          unzip -q gradle.zip
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gradle-9.6.1/bin/gradle" --init-script "$GITHUB_WORKSPACE/ci/maven-central-mirror.init.gradle" \
+            :wear:testDebugUnitTest :wear:assembleDebug :wear:lintDebug \
+            :wear:testReleaseUnitTest :wear:assembleRelease :wear:lintRelease \
+            -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process \
+            --no-daemon --console=plain --max-workers=3
+
+      - name: Check both test reports, manifests, alignment and absence of signing
+        run: python3 ci/verify-beta.py
+
+      # Only the checked release APK can be an input to a separate, trusted signing step.
+      # No keys, signing permissions, debug artifact, tag or publication in this workflow.
+      - name: Keep the unsigned release candidate for independent verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: PocketHubWear-0.1.0-unsigned
+          path: wear/build/outputs/apk/release/wear-release-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+
+  wear-upgrade:
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/codex/wear-stable-010'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check Android Keystore and Wallet across restart and in-place upgrade
+        shell: bash
+        run: bash ci/wear-upgrade-emulator.sh
+
+  wear-screen-off:
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/codex/wear-stable-010'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Test Wear timers with display off and simulated deep idle
+        shell: bash
+        run: bash ci/screen-off-emulator.sh

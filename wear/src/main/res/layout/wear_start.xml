@@ -1,27 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/start_scroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/wear_ring"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:paddingBottom="3dp">
+    android:fillViewport="true"
+    android:paddingHorizontal="18dp"
+    android:paddingVertical="@dimen/custom_start_inset"
+    android:scrollbarStyle="insideInset"
+    android:fadeScrollbars="false">
 
-    <TextView
-        android:id="@+id/title"
-        style="@style/CenteredLabel"
-        android:layout_width="104dp"
-        android:layout_height="22dp"
-        android:text="@string/app_name"
-        android:textColor="@color/accent" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical">
 
-    <Button
-        android:id="@+id/first"
-        style="@style/MenuButton"
-        android:text="@string/tabata" />
+        <TextView
+            android:id="@+id/title"
+            style="@style/CenteredLabel"
+            android:layout_width="104dp"
+            android:layout_height="@dimen/home_title_height"
+            android:text="@string/app_name"
+            android:textColor="@color/accent" />
 
-    <Button
-        android:id="@+id/second"
-        style="@style/MenuButton"
-        android:text="@string/pomodoro" />
-</LinearLayout>
+        <LinearLayout
+            android:id="@+id/factory_presets"
+            android:layout_width="@dimen/home_button_width"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/first"
+                style="@style/HomeButton"
+                android:layout_width="match_parent"
+                android:text="@string/tabata" />
+
+            <Button
+                android:id="@+id/second"
+                style="@style/HomeButton"
+                android:layout_width="match_parent"
+                android:text="@string/pomodoro" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/custom"
+            style="@style/HomeButton"
+            android:text="@string/custom_timer" />
+
+        <LinearLayout
+            android:orientation="horizontal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+
+            <ImageButton
+                android:id="@+id/sound"
+                style="@style/TimerButton"
+                android:contentDescription="@string/sound"
+                android:src="@drawable/sound" />
+
+            <ImageButton
+                android:id="@+id/vibration"
+                style="@style/TimerButton"
+                android:contentDescription="@string/vibration"
+                android:src="@drawable/buzz"
+                android:layout_marginStart="@dimen/action_gap" />
+        </LinearLayout>
+        <Button
+            android:id="@+id/voice_phases"
+            style="@style/HomeButton"
+            android:text="@string/voice_phases"
+            android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/wear_ring"
+    android:fillViewport="true"
+    android:clipToPadding="false"
+    android:scrollbarStyle="insideOverlay">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingTop="10dp"
+        android:paddingBottom="16dp">
+
+    <TextView
+        android:id="@+id/title"
+        style="@style/CenteredLabel"
+        android:layout_width="88dp"
+        android:layout_height="@dimen/home_title_height"
+        android:text="@string/app_name"
+        android:textColor="@color/accent" />
+
+    <Button
+        android:id="@+id/first"
+        style="@style/HomeButton"
+        android:text="@string/tabata" />
+
+    <Button
+        android:id="@+id/second"
+        style="@style/HomeButton"
+        android:text="@string/pomodoro" />
+
+    <Button
+        android:id="@+id/wallet"
+        style="@style/HomeButton"
+        android:text="@string/wallet" />
+    <Button
+        android:id="@+id/about"
+        style="@style/HomeButton"
+        android:text="@string/about_watch" />
+    </LinearLayout>
+</ScrollView>

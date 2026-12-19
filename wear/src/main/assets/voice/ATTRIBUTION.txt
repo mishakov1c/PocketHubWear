@@ -1,0 +1,14 @@
+PocketHubWear Tabata Russian phase prompts (“Работа”, “Отдых”).
+
+Synthesized offline using Piper and the Russian dmitri-medium model; the app
+contains only the two synthesized clips, not the Piper runtime or model.
+Source: https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/dmitri/medium/MODEL_CARD
+Russian training dataset: Open Home Foundation, CC0:
+https://github.com/OHF-Voice/voice-datasets
+Base training data identified by the model card: Hi-Fi Multi-Speaker English
+TTS Dataset (Hi-Fi TTS), NVIDIA, SLR109, CC BY 4.0:
+https://www.openslr.org/109/
+https://creativecommons.org/licenses/by/4.0/
+Changes: synthesized two new Russian prompts; stripped WAV framing for
+packaging as mono signed PCM16 little-endian at the unchanged 22,050 Hz.
+No endorsement by the source authors or voice contributors is implied.

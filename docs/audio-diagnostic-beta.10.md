@@ -1,0 +1,11 @@
+# Watch audio diagnostic beta.10
+
+This is a diagnostic build, not a claim that the OnePlus Watch 4 playback defect is fixed. The phase timing and approved Dmitri clips are unchanged from beta.9.
+
+1. On the watch, open About → Audio diagnostics → Start capture. Capture is off by default and expires after 30 minutes. You can stop and erase it at any time.
+2. Start Tabata 8 rounds with voice on. With AOD off, leave for the watch face; note which cue is absent. Keep the watch silent otherwise if possible. Finish; then run once with voice off, again with the screen off. If reproducible, also pause and continue, reset and start again, and compare one brief Pomodoro.
+3. Stop capture. Choose Share text for the full diagnostic log if the watch exposes a receiving app; otherwise View log and Read with phone (QR) for the compact triage summary. Keep Share limited to the intended recipient. No background upload or phone account required by PocketHubWear.
+4. Decode timeline: TICK records requested cue, phase/round/time, elapsed and uptime delay (late, cpuLate) for handler ticks and screen/idle flags; WAKE/ARMED report expected alarm and actual latency; LEASE shows bounded CPU wake state. ROUTE/SKIP shows chosen signal, actual voice eligibility and exclusions. AUDIO gives accepted PCM writes, states, routed device type, alarm mute Boolean and driver fallback result. END contains audio playback-head/marker observations, not proof of sound at the speaker; ToneGenerator completion is not observable. All timestamps are relative device monotonic values. No real date, device name, codes, account, source video, or sound recording is collected.
+5. Compare native console event timing and physical audible events in the same window. A missing TICK or a large elapsed-vs-uptime discrepancy suggests scheduler/lifecycle; timely write/start with absent frame progress suggests the audio path. Neither alone proves OEM behavior.
+
+Implementation is bundled PCM for the two cues, synthetic PCM for tones, AudioTrack with ToneGenerator as fallback, no system/network TTS, no requested audio focus, and no speech queue. No extra wakelock, AOD or display forced by diagnostics. The app retains only the latest bounded history locally in its no-backup directory; enabling a fresh capture replaces it.

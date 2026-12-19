@@ -19,15 +19,18 @@ private class Favorite(val id: UUID, name: String, val format: CardFormat, val p
 }
 
 /**
- * One already-authenticated phone binding, in memory. No receiver, persistence, URI handling,
- * image download, notification or logging. A new binding must use a fresh inbox.
+ * Validated in-memory view of one complete replica. File and peer authorization are
+ * separate. No URI handling, image download, notification or logging.
  */
 internal class FavoritesInbox {
     private var revision = 0L
     private var cards: List<Favorite> = emptyList()
 
     @Synchronized
-    fun accept(snapshot: ByteArray): Boolean {
+    fun currentRevision(): Long = revision
+
+    @Synchronized
+    fun accept(snapshot: ByteArray, expectedRevision: Long? = null): Boolean {
         if (snapshot.size !in 1..65_536) return false
         try {
             val text = snapshot.decodeToString(throwOnInvalidSequence = true)
@@ -55,6 +58,7 @@ internal class FavoritesInbox {
                 require(json.peek() == JsonToken.END_DOCUMENT)
             }
             if (version != 1L || nextRevision <= revision) return false
+            if (expectedRevision != null && nextRevision != expectedRevision) return false
             // Replace, do not merge. A valid newer empty array removes all local cards.
             cards = incoming
             revision = nextRevision
