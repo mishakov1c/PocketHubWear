@@ -8,7 +8,7 @@ class CuePlanTest {
     private val p = TimerKind.POMODORO
     private val bank = TimerBank()
 
-    @Test fun allTabataPhasesHaveExactlyThreeTwoOneZeroWithOneFinishAndNoDrift() {
+    @Test fun allTabataPhasesHaveExactlyOneWarningAndOneBoundaryWithOneFinishAndNoDrift() {
         for (preset in listOf(Preset.TABATA_4, Preset.TABATA_8)) {
             val observed = mutableListOf<Pair<Long, Chime>>()
             val anchor = 70_101L
@@ -25,8 +25,6 @@ class CuePlanTest {
             repeat(preset.rounds * 2) { i ->
                 val boundary = i / 2 * 30_000L + if (i % 2 == 0) 10_000L else 30_000L
                 expected += boundary - 3_000L to Chime.THREE
-                expected += boundary - 2_000L to Chime.TWO
-                expected += boundary - 1_000L to Chime.ONE
                 expected += boundary to if (i == preset.rounds * 2 - 1) Chime.FINISH else Chime.ZERO
             }
             assertEquals(expected, observed)
@@ -44,10 +42,12 @@ class CuePlanTest {
         bank.toggle(t, 101_000, false)
         val resumed = bank.drain(101_000)
         assertTrue(resumed.cues.isEmpty())
-        assertEquals(490L, resumed.running.single().untilCueMs)
-        assertEquals(Chime.TWO, bank.drain(101_490).cues[t])
-        bank.reset(t)
+        assertEquals(2_490L, resumed.running.single().untilCueMs)
+        assertTrue(bank.drain(101_490).cues.isEmpty())
         assertTrue(bank.drain(102_490).cues.isEmpty())
+        assertEquals(Chime.ZERO, bank.drain(103_490).cues[t])
+        bank.reset(t)
+        assertTrue(bank.drain(120_490).cues.isEmpty())
     }
 
     @Test fun pomodoroCyclesIncludingLongRestOnlyAlertAtBoundaries() {
@@ -69,7 +69,7 @@ class CuePlanTest {
     @Test fun wallDelaysAreCoalescedNotQueuedAndRestartSignalsAgain() {
         bank.start(Preset.TABATA_4, 0)
         bank.drain(0)
-        assertEquals(Chime.ONE, bank.drain(9_200).cues[t])
+        assertTrue(bank.drain(9_200).cues.isEmpty())
         assertEquals(Chime.ZERO, bank.drain(10_100).cues[t])
         assertTrue(bank.drain(135_000).cues.isEmpty())
         bank.toggle(t, 140_000, true)
@@ -88,9 +88,26 @@ class CuePlanTest {
         assertTrue(bank.drain(600_001).cues.isEmpty())
     }
 
-    @Test fun signalsAreFiniteNonSilentPcmWithNoClicksAndRisingCountdown() {
-        val notes = listOf(Chime.THREE, Chime.TWO, Chime.ONE, Chime.ZERO)
-        assertTrue(notes.zipWithNext().all { (a, b) -> a.pattern.hz < b.pattern.hz })
+    @Test fun warningIsOneDoublePulseAndFinishIsOneAscendingPhrase() {
+        val warning = Chime.THREE.pattern
+        assertEquals(740, warning.hz)
+        assertArrayEquals(longArrayOf(0, 95, 95, 95), warning.timings)
+        val pcm = warning.pcm()
+        val beat = 95 * 48
+        assertArrayEquals(pcm.copyOfRange(0, beat), pcm.copyOfRange(2 * beat, 3 * beat))
+        assertArrayEquals(ByteArray(beat), pcm.copyOfRange(beat, 2 * beat))
+
+        val finish = Chime.FINISH.pattern
+        assertArrayEquals(longArrayOf(0, 160, 80, 160, 80, 470), finish.timings)
+        val notes = finish.pcm()
+        fun crossings(from: Int, to: Int): Int =
+            (from * 48 + 3 until to * 48 step 2).count { notes[it - 2] < 0 && notes[it] >= 0 }
+        assertEquals(125, crossings(0, 160))
+        assertEquals(158, crossings(240, 400))
+        assertEquals(619, crossings(480, 950))
+    }
+
+    @Test fun signalsAreFiniteNonSilentPcmWithNoClicks() {
         for (cue in Chime.entries) {
             val pattern = cue.pattern
             val pcm = pattern.pcm()

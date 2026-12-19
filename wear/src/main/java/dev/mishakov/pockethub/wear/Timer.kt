@@ -64,25 +64,22 @@ internal data class Session(
         if (paused) copy(anchorMs = nowMs, paused = false) else this
 }
 
-internal enum class Chime { THREE, TWO, ONE, START, ZERO, CHANGE, FINISH }
+internal enum class Chime { THREE, START, ZERO, CHANGE, FINISH }
 internal data class Running(val session: Session, val reading: Reading) {
     val kind get() = session.plan.kind
     val untilCueMs get() = when {
         kind == TimerKind.POMODORO -> reading.remainingMs
         reading.remainingMs > 3_000L -> reading.remainingMs - 3_000L
-        else -> checkNotNull(reading.nextTickMs)
+        else -> reading.remainingMs
     }
 }
 internal data class Pulse(val running: List<Running>, val cues: Map<TimerKind, Chime>) {
     val tabataVoicePhase: Phase?
         get() {
-            if (cues[TimerKind.TABATA] != Chime.ONE) return null
-            val item = running.firstOrNull { it.kind == TimerKind.TABATA } ?: return null
-            val reading = item.reading
-            // Speak once in a fresh final-second slot, never replay at or after the edge.
-            if (reading.remainingMs !in 700L..1_000L) return null
-            val next = item.session.plan.sample(reading.phaseStartMs + reading.phaseAgeMs + reading.remainingMs)
-            return next.phase.takeIf { it == Phase.WORK || it == Phase.REST }
+            if (cues[TimerKind.TABATA] != Chime.ZERO) return null
+            // Use the phase actually entered, even after a delayed screen-off wake.
+            return running.firstOrNull { it.kind == TimerKind.TABATA }?.reading?.phase
+                ?.takeIf { it == Phase.WORK || it == Phase.REST }
         }
 }
 
@@ -113,8 +110,6 @@ internal class TimerBank {
                     if (sample.finished) Chime.FINISH else Chime.ZERO
                 sample.finished || (sample.seconds == last?.seconds && !newPhase) -> null
                 sample.seconds == 3L -> Chime.THREE
-                sample.seconds == 2L -> Chime.TWO
-                sample.seconds == 1L -> Chime.ONE
                 else -> null
             }
             if (cue != null) cues[kind] = cue

@@ -61,7 +61,7 @@ internal data class TimerPlan(
     }
 
     companion object {
-        // Active Tabata phases must leave room for the watch's 3–2–1 cue window.
+        // Active Tabata phases must leave room for the watch's three-second warning.
         val TABATA_PREPARE = 10..60
         val TABATA_PHASE = 10..600
         val TABATA_ROUNDS = 1..64

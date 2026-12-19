@@ -37,8 +37,6 @@ internal object WorkoutTimerDiagnostics {
             val phase = plan.sample(start)
             val edge = start + phase.remainingMs
             add(Slot(edge - 3_000L, code(phase, "3"), Chime.THREE))
-            add(Slot(edge - 2_000L, code(phase, "2"), Chime.TWO))
-            add(Slot(edge - 1_000L, code(phase, "1"), Chime.ONE))
             add(Slot(edge, code(phase, "edge"), if (edge == plan.tabataLengthMs) Chime.FINISH else Chime.ZERO))
             start = edge
         }
@@ -201,7 +199,7 @@ internal object WorkoutTimerDiagnostics {
             val slot = slots[i]
             slot.chime == cue && when (cue) {
                 Chime.ZERO, Chime.FINISH -> slot.activeMs == current.phaseStartMs
-                Chime.THREE, Chime.TWO, Chime.ONE ->
+                Chime.THREE ->
                     slot.activeMs in current.phaseStartMs..(current.phaseStartMs + current.phaseAgeMs)
                 Chime.START -> slot.activeMs == 0L
                 else -> false

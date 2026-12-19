@@ -265,7 +265,7 @@ python3 - "$RUNNER_TEMP/tabata-cues.txt" <<'PY2'
 import re,sys
 events=open(sys.argv[1]).readlines()
 marks=[]
-for cue,hz in zip(("THREE","TWO","ONE","ZERO"),(660,784,880,1100)):
+for cue,hz in (("THREE",740),("ZERO",1100)):
     for i,line in enumerate(events):
         m=re.search(r"CUE=.*TABATA="+cue+r".*interactive=false display=1.*elapsed=(\d+)",line)
         if not m: continue
@@ -278,9 +278,9 @@ for cue,hz in zip(("THREE","TWO","ONE","ZERO"),(660,784,880,1100)):
     else: raise SystemExit("Missing OFF Tabata cue/corresponding audio and haptic requests: "+cue)
 wake=[int(m[1]) for l in events if (m:=re.search(r"WAKE_RECEIVER interactive=false display=1 idle=(?:true|false) elapsed=(\d+)",l))]
 if not any(0 <= marks[0]-t <= 3000 for t in wake):
-    raise SystemExit("No exact-alarm receiver immediately before the OFF Tabata 3–2–1–0")
+    raise SystemExit("No exact-alarm receiver immediately before the OFF Tabata warning and boundary")
 intervals=[b-a for a,b in zip(marks,marks[1:])]
-assert all(700 <= ms <= 1400 for ms in intervals), intervals
+assert len(intervals)==1 and 2700 <= intervals[0] <= 3400, intervals
 print("Tabata cue intervals (ms):",intervals)
 PY2
 a shell dumpsys vibrator_manager >"$RUNNER_TEMP/vibrator-tabata.txt"
@@ -338,7 +338,7 @@ probe_notice 710 absent
 probe_notice 711 absent
 echo 'PASS: running and paused Ongoing Activity intents return to the correct timer after explicit invocation; Home/settings do not reopen it; RESET/END remove continuation.'
 
-# Before the 8-round voice pass, measure a whole legacy session with capture OFF.
+# Before the 8-round voice pass, measure a whole voice-off session with capture OFF.
 wake
 start
 tapid first || true
@@ -353,10 +353,10 @@ logs >"$RUNNER_TEMP/tabata-off-full.txt"
 python3 - "$RUNNER_TEMP/tabata-off-full.txt" <<'PY5'
 import sys
 events=open(sys.argv[1]).read().splitlines()
-for hz,count in ((660,16),(784,16)):
-    assert sum("AUDIO_PLAY state=3 hz="+str(hz)+" " in line for line in events)==count
-for hz,millis,count in ((880,100,16),(1100,330,15)):
-    assert sum(f"AUDIO_PLAY state=3 hz={hz} millis={millis} rate=24000" in line for line in events)==count
+audio=[line for line in events if "AUDIO_PLAY" in line]
+assert len(audio)==33, audio
+for hz,millis,count in ((880,180,1),(740,285,16),(1100,330,15),(784,950,1)):
+    assert sum(f"AUDIO_PLAY state=3 hz={hz} millis={millis} rate=24000" in line for line in audio)==count, audio
 assert not any("rate=22050" in line for line in events)
 assert sum("TABATA=FINISH" in line for line in events)==1
 print("PASS: full voice-off 8-round countdown and terminal cue through actual AudioTrack.")
@@ -387,20 +387,26 @@ for entry in events:
     windows[-1].append(entry)
 voices=[]
 for window in windows:
-    spoken=[line for line in window if "AUDIO_PLAY state=3 hz=880" in line and "rate=22050" in line]
-    if spoken:
-        assert len(spoken)==1 and "TABATA=ONE" in window[0] and "interactive=false display=1" in window[0], window
-        assert any("HAPTIC_SUBMITTED hz=880" in e for e in window), window
-        assert not any("AUDIO_PLAY state=3 hz=880 millis=100 rate=24000" in e for e in window), window
-        voices.append(int(re.search(r"millis=(\d+)",spoken[0])[1]))
+    if "TABATA=" not in window[0]: continue
+    audio=[line for line in window if "AUDIO_PLAY" in line]
+    assert len(audio)==1, window
+    if "TABATA=START" in window[0]: continue
+    assert "interactive=false display=1" in window[0], window
     if "TABATA=ZERO" in window[0]:
-        assert not any("AUDIO_PLAY" in e for e in window), window
+        assert "AUDIO_PLAY state=3 hz=1100" in audio[0] and "rate=22050" in audio[0], window
         assert any("HAPTIC_SUBMITTED hz=1100" in e for e in window), window
+        voices.append(int(re.search(r"millis=(\d+)",audio[0])[1]))
+    elif "TABATA=THREE" in window[0]:
+        assert "AUDIO_PLAY state=3 hz=740 millis=285 rate=24000" in audio[0], window
+        assert any("HAPTIC_SUBMITTED hz=740" in e for e in window), window
+    else:
+        assert "TABATA=FINISH" in window[0], window
+        assert "AUDIO_PLAY state=3 hz=784 millis=950 rate=24000" in audio[0], window
+        assert any("HAPTIC_SUBMITTED hz=784" in e for e in window), window
 assert voices == [963,882]*7+[963], voices
-assert sum("TABATA=FINISH" in w[0] for w in windows)==1, "Expected exactly one terminal cue"
-for hz in (660,784):
-    assert sum(any(f"AUDIO_PLAY state=3 hz={hz}" in e and "rate=24000" in e for e in w) for w in windows) == 16
-print("PASS: full voice-enabled 8-round Tabata with display OFF: 8 Work, 7 Rest, no overlapping one/zero or extra final Rest; vibration and 3–2 retained.")
+sequence=[re.search(r"TABATA=(\w+)",w[0])[1] for w in windows if "TABATA=" in w[0]]
+assert sequence == ["START"] + ["THREE","ZERO"] * 15 + ["THREE","FINISH"], sequence
+print("PASS: full 8-round Tabata with display OFF: 16 double warnings, 8 Work, 7 Rest, one finish, vibration, one AudioTrack per cue.")
 PY4
 
 a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez labTraceRead true >"$RUNNER_TEMP/tabata-diagnostic.txt"
@@ -409,8 +415,9 @@ import re,sys
 raw=open(sys.argv[1]).read()
 print(raw)
 counts=dict((key,int(n)) for key,n in re.findall(r"(tick|route|wake|write|start|release)=(\d+)",raw))
-assert counts["tick"]>=48 and counts["route"]>=48 and counts["wake"]>=1, counts
-assert counts["write"]>=47 and counts["start"]>=47 and counts["release"]>=47, counts
+# Start plus 16 warnings, 15 transitions and one finish, each with one audio submission.
+assert counts["tick"]>=33 and counts["route"]==33 and counts["wake"]>=1, counts
+assert counts["write"]==counts["start"]==counts["release"]==33, counts
 print("PASS: enabled trace linked full session ticks and wakeups to PCM writes, starts, and release samples.")
 PY6
 
@@ -482,10 +489,12 @@ assert timers and all("interactive=true display=2" in b[0] for b in timers), tim
 spoken=[]
 for b in timers:
     for line in b:
-        if "AUDIO_PLAY state=3 hz=880" in line and "rate=22050" in line:
-            assert "TABATA=ONE" in b[0], b
+        if "AUDIO_PLAY state=3 hz=1100" in line and "rate=22050" in line:
+            assert "TABATA=ZERO" in b[0], b
             spoken.append(int(re.search(r"millis=(\d+)",line)[1]))
 assert spoken == [963,882]*7+[963], spoken
+assert all(sum("AUDIO_PLAY" in line for line in b)==1 for b in timers), timers
+assert sum("TABATA=THREE" in b[0] for b in timers)==16, "Expected 16 warnings"
 assert sum("TABATA=FINISH" in b[0] for b in timers)==1, "Expected one finish"
 print("PASS: genuine display ON throughout complete 8-round session; 15 announcements, no repeated tail.")
 PY7

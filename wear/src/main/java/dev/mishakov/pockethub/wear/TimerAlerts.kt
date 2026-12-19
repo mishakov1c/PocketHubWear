@@ -40,8 +40,8 @@ internal data class SignalOptions(val sound: Boolean = true, val vibration: Bool
     }
 }
 
-// A rising 3-2-1, then one distinct longer zero. The last zero doubles as the finish.
-internal data class Pattern(val hz: Int, val timings: LongArray) {
+// Each sound, including pauses between notes, uses a single static AudioTrack.
+internal data class Pattern(val hz: Int, val timings: LongArray, val laterNotes: List<Int> = emptyList()) {
     val duration = timings.sum()
     fun pcm(): ByteArray {
         // 24 kHz, mono, signed 16-bit little endian. Short ramps avoid clicks on the watch speaker.
@@ -50,9 +50,10 @@ internal data class Pattern(val hz: Int, val timings: LongArray) {
         for ((segment, ms) in timings.withIndex()) {
             val count = ms.toInt() * 24
             if (segment % 2 != 0) {
+                val frequency = if (segment == 1 || laterNotes.isEmpty()) hz else laterNotes[segment / 2 - 1]
                 for (i in 0 until count) {
                     val ramp = minOf(i, count - 1 - i, 144) / 144.0
-                    val value = (22_000 * ramp * sin(2 * PI * hz * i / 24_000.0)).toInt()
+                    val value = (22_000 * ramp * sin(2 * PI * frequency * i / 24_000.0)).toInt()
                     bytes[(frame + i) * 2] = value.toByte()
                     bytes[(frame + i) * 2 + 1] = (value shr 8).toByte()
                 }
@@ -64,13 +65,18 @@ internal data class Pattern(val hz: Int, val timings: LongArray) {
 }
 
 internal val Chime.pattern get() = when (this) {
-    Chime.THREE -> Pattern(660, longArrayOf(0, 90))
-    Chime.TWO -> Pattern(784, longArrayOf(0, 90))
-    Chime.ONE -> Pattern(880, longArrayOf(0, 100))
+    Chime.THREE -> Pattern(740, longArrayOf(0, 95, 95, 95))
     Chime.START -> Pattern(880, longArrayOf(0, 180))
     Chime.ZERO -> Pattern(1_100, longArrayOf(0, 330))
     Chime.CHANGE -> Pattern(990, longArrayOf(0, 350, 160, 350, 160, 350))
-    Chime.FINISH -> Pattern(1_100, longArrayOf(0, 450, 160, 450))
+    Chime.FINISH -> Pattern(784, longArrayOf(0, 160, 80, 160, 80, 470), listOf(988, 1_319))
+}
+
+// Keep the existing motor feedback independent of the new audio envelopes.
+private val Chime.vibrationPattern get() = when (this) {
+    Chime.THREE -> Pattern(740, longArrayOf(0, 90))
+    Chime.FINISH -> Pattern(784, longArrayOf(0, 450, 160, 450))
+    else -> pattern
 }
 
 private val alarmAudio by lazy {
@@ -128,12 +134,11 @@ internal class TimerAlerts(context: Context) {
         val canUseVoice = settings[TimerKind.TABATA]?.voice == true &&
             app.resources.configuration.locales[0]?.language == "ru"
         val soundEntry = cues.entries.filter {
-            settings.getValue(it.key).sound &&
-                !(canUseVoice && it.key == TimerKind.TABATA && it.value == Chime.ZERO)
+            settings.getValue(it.key).sound
         }.maxByOrNull { it.value }
         val sound = soundEntry?.value?.pattern
         val requestedVoice = voicePhase.takeIf {
-            soundEntry?.key == TimerKind.TABATA && canUseVoice
+            soundEntry?.key == TimerKind.TABATA && soundEntry.value == Chime.ZERO && canUseVoice
         }
         val audio = if (diagnostic != null) {
             var selected: AudioCueDiagnostic? = null
@@ -141,7 +146,6 @@ internal class TimerAlerts(context: Context) {
                 val observed = AudioCueDiagnostic(kind, cue, diagnostic)
                 when {
                     !settings.getValue(kind).sound -> observed.result("muted")
-                    canUseVoice && kind == TimerKind.TABATA && cue == Chime.ZERO -> observed.result("voice-zero")
                     soundEntry?.key != kind -> observed.result("coalesced", "winner=${soundEntry?.key ?: "none"}")
                     else -> {
                         selected = observed
@@ -156,14 +160,13 @@ internal class TimerAlerts(context: Context) {
             "clip",
             "state=${if (speech != null) "present" else if (requestedVoice != null) "missing" else "not-requested"}",
         )
-        val buzz = cues.filterKeys { settings.getValue(it).vibration }.values.maxOrNull()?.pattern
+        val buzz = cues.filterKeys { settings.getValue(it).vibration }.values.maxOrNull()?.vibrationPattern
         val tracing = TimerTrace.enabled(app)
         if (tracing) {
             val cue = cues[TimerKind.TABATA] ?: cues[TimerKind.POMODORO]
-            val quietBoundary = canUseVoice && cues[TimerKind.TABATA] == Chime.ZERO
             TimerTrace.record(app, TimerTrace.Event.ROUTE,
-                "cue=$cue sound=${sound != null} haptic=${buzz != null} next=$voicePhase clip=${speech != null} quietEdge=$quietBoundary")
-            if (sound == null) TimerTrace.record(app, TimerTrace.Event.SKIP, "audio ${if (quietBoundary) "voice-edge" else "muted-or-absent"}")
+                "cue=$cue sound=${sound != null} haptic=${buzz != null} phase=$voicePhase clip=${speech != null}")
+            if (sound == null) TimerTrace.record(app, TimerTrace.Event.SKIP, "audio muted-or-absent")
             if (sound != null && SystemClock.elapsedRealtime() < speechUntil)
                 TimerTrace.record(app, TimerTrace.Event.SKIP, "audio voice-in-flight")
         }

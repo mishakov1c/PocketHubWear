@@ -4,13 +4,14 @@ on:
   push:
     branches:
       - feature/tabata-workout-diagnostics-beta13
+      - codex/wear-tabata-boundary-cues
 
 permissions:
   contents: read
 
 jobs:
   check:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/tabata-workout-diagnostics-beta13'
+    if: github.repository == 'mishakov1c/PocketHubWear' && (github.ref == 'refs/heads/feature/tabata-workout-diagnostics-beta13' || github.ref == 'refs/heads/codex/wear-tabata-boundary-cues')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -56,7 +57,7 @@ jobs:
 
 
   wear-upgrade:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/tabata-workout-diagnostics-beta13'
+    if: github.repository == 'mishakov1c/PocketHubWear' && (github.ref == 'refs/heads/feature/tabata-workout-diagnostics-beta13' || github.ref == 'refs/heads/codex/wear-tabata-boundary-cues')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -69,7 +70,7 @@ jobs:
         run: bash ci/wear-upgrade-emulator.sh
 
   wear-screen-off:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/feature/tabata-workout-diagnostics-beta13'
+    if: github.repository == 'mishakov1c/PocketHubWear' && (github.ref == 'refs/heads/feature/tabata-workout-diagnostics-beta13' || github.ref == 'refs/heads/codex/wear-tabata-boundary-cues')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
