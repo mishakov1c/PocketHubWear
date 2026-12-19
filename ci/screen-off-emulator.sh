@@ -447,8 +447,11 @@ a shell am broadcast -n "$app/dev.mishakov.pockethub.wear.LabNoticeProbe" --ez l
 tapid first
 tapid toggle
 tapid toggle
+a logcat -c
 tapid reset
-expect_timer Tabata
+# The preceding voice session selected the Russian app locale.
+expect_timer 'Табата'
+probe_notice 710 present
 tapid reset hold
 logs | grep -F 'RESET_HAPTIC_REQUEST kind=TABATA'
 echo 'PASS: active Tabata ignored a short tap and reset after a hold.'
