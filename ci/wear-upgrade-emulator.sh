@@ -64,9 +64,9 @@ build() {
 # Construct the old fixture from the previously published source, not from this candidate.
 # Both test APKs share a disposable signer, ID and directed synthetic card payload.
 old="$RUNNER_TEMP/pockethubwear-previous-source"
-git clone --depth 1 --branch v0.1.0-beta.12 \
+git clone --depth 1 --branch v0.1.0-beta.13 \
   https://github.com/mishakov1c/PocketHubWear.git "$old"
-test "$(git -C "$old" rev-parse HEAD)" = 069c613149d1c24e11086265f36efb9e4a041a4e
+test "$(git -C "$old" rev-parse HEAD)" = 69d1a85ecb596dc27412368a599343deee8f44e5
 (cd "$old"; python3 "$WORKFLOW_DIR/wear-upgrade-fixtures.py" "$lab/previous")
 (cd "$lab/previous"; build "$lab/first.apk")
 build "$lab/next.apk"
@@ -100,8 +100,8 @@ verify() {
   a logcat -d -s AndroidRuntime:E
   return 1
 }
-verify seed 12
-verify verify 12
+verify seed 13
+verify verify 13
 
 trace_check() {
   local action="$1" out=''
@@ -123,13 +123,13 @@ trace_check() {
 old_trace="$(trace_check seed)"
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=13([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=14([^0-9]|$)'
 new_trace="$(trace_check verify)"
 test "$old_trace" = "$new_trace"
-echo "Existing beta.12 captured trace preserved byte-for-byte: $new_trace"
-verify verify 13
-verify clear 13
-verify verify-empty 13
+echo "Existing beta.13 captured trace preserved byte-for-byte: $new_trace"
+verify verify 14
+verify clear 14
+verify verify-empty 14
 zxing="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.4" -name 'core-3.5.4.jar' -type f -print -quit)"
 test -r "$zxing"
 python3 "$WORKFLOW_DIR/verify-wear-qr.py" "$serial" "$app" "$lab" "$zxing"

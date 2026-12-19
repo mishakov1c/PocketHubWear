@@ -72,6 +72,16 @@ class WearUpdateTest {
         assertEquals("0.1.1", GitHubWearUpdates.candidate(row("0.1.1").toString(), version("0.1.0"), en)?.name)
     }
 
+    @Test fun previousBetaSeesThisCandidateExactlyOnce() {
+        val previous = "0.1.0-beta.13"
+        val candidate = "0.1.0-beta.14"
+        val catalog = feed(row(previous), row(candidate))
+        val offered = requireNotNull(GitHubWearUpdates.candidate(catalog, version(previous), ru))
+        assertEquals(candidate, offered.name)
+        assertEquals(hash, offered.digest)
+        assertNull(GitHubWearUpdates.candidate(catalog, version(candidate), ru))
+    }
+
     @Test fun rejectsUnexpectedAssetNameUrlSizeAndDuplicateMetadata() {
         val bad = listOf(
             row("0.1.1-beta.1", asset = "PocketHub-0.1.1-beta.1.apk"),

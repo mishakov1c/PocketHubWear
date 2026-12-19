@@ -1,3 +1,9 @@
+## 0.1.0-beta.14
+
+- Tabata now plays one short double beep three seconds before each transition. Keep going until the next cue.
+- With sound and Russian voice enabled, a single «Работа» or «Отдых» announces the new phase at the transition. With voice off, the longer tone marks the transition. Three rising notes mark the end of the workout.
+- The optional workout log follows the new cue schedule. Screen-off delivery and audibility on a physical OnePlus Watch 4 still need a workout test.
+
 ## 0.1.0-beta.13 diagnostic
 
 - Opt-in workout diagnostics retain separate recent runs and correlate expected cues, timer callbacks and audio attempts. Select one workout for a compact QR summary, further QR details, or a local text report.
