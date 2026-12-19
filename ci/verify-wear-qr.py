@@ -57,6 +57,8 @@ for px, font in [(384, "1.0"), (404, "1.5")]:
     shell("wm", "size", f"{px}x{px}")
     shell("settings", "put", "system", "font_scale", font)
     shell("input", "keyevent", "KEYCODE_WAKEUP")
+    # Request Russian for the synthetic app only. The legacy trace viewer uses English strings.
+    shell("cmd", "locale", "set-app-locales", app, "--user", "0", "--locales", "ru-RU")
     shell("am", "force-stop", app)
     shell("am", "start", "-W", "-n", f"{app}/dev.mishakov.pockethub.wear.WearActivity")
     def capture_modules(name, expected):
@@ -86,6 +88,7 @@ for px, font in [(384, "1.0"), (404, "1.5")]:
     tap(by_id("about"))
     find(by_id("update_check"))
     assert not any(by_id(name)(node) for node in tree() for name in ("update_github", "audio_trace"))
+    shell("cmd", "locale", "set-app-locales", app, "--user", "0", "--locales", "en-US")
     # The release has no trace viewer entry point. Only the synthetic APK exposes
     # this fixture, so we can still verify real QR pixels and old report contents.
     shell("am", "force-stop", app)

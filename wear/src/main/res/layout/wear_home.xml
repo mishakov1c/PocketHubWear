@@ -16,7 +16,8 @@
         <TextView
             android:id="@+id/title"
             style="@style/CenteredLabel"
-            android:layout_width="110dp"
+            android:layout_width="124dp"
+            android:autoSizeMinTextSize="8sp"
             android:layout_height="22dp"
             android:text="@string/wear_brand"
             android:textColor="@color/accent" />

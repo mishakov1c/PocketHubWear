@@ -35,6 +35,16 @@ class WatchModulesTest {
     }
 
     private fun WearActivity.push(id: Int) = assertTrue(requireViewById<View>(id).performClick())
+    private fun WearActivity.switchModule(id: Int, expected: Int) {
+        val control = requireViewById<Switch>(id)
+        assertTrue(control.isEnabled && control.isShown)
+        val before = control.isChecked
+        // Switch notifies the checked listener even without a separate View.OnClickListener.
+        control.performClick()
+        assertEquals(!before, control.isChecked)
+        assertEquals(expected, preferences.getInt(WatchModules.KEY, 0))
+    }
+
     private fun WearActivity.editor() {
         push(R.id.watch_settings)
         push(R.id.modules)
@@ -59,7 +69,7 @@ class WatchModulesTest {
             // A dragged thumb changes the checked value without calling performClick.
             requireViewById<Switch>(R.id.module_wallet).isChecked = false
             assertEquals(3, preferences.getInt(WatchModules.KEY, 0))
-            push(R.id.module_pomodoro)
+            switchModule(R.id.module_pomodoro, 1)
             val tabata = requireViewById<Switch>(R.id.module_tabata)
             assertTrue(tabata.isChecked)
             assertFalse(tabata.isEnabled)
@@ -73,9 +83,9 @@ class WatchModulesTest {
         with(second.get()) {
             checkHome(1)
             editor()
-            push(R.id.module_wallet)
+            switchModule(R.id.module_wallet, 5)
             assertTrue(requireViewById<Switch>(R.id.module_tabata).isEnabled)
-            push(R.id.module_tabata)
+            switchModule(R.id.module_tabata, 4)
             assertFalse(requireViewById<Switch>(R.id.module_wallet).isEnabled)
             watchBack()
             watchBack()
@@ -104,7 +114,7 @@ class WatchModulesTest {
                 assertFalse(control.isEnabled)
                 assertEquals(getString(R.string.module_active), control.stateDescription)
             }
-            push(R.id.module_wallet)
+            switchModule(R.id.module_wallet, 3)
             watchBack()
             watchBack()
             checkHome(3)

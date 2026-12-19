@@ -16,8 +16,11 @@
         <TextView
             android:id="@+id/title"
             style="@style/CenteredLabel"
-            android:layout_width="110dp"
+            android:layout_width="80dp"
             android:layout_height="22dp"
+            android:paddingTop="5dp"
+            android:autoSizeMinTextSize="8sp"
+            android:autoSizeMaxTextSize="14sp"
             android:text="@string/watch_modules"
             android:textColor="@color/accent" />
 
@@ -42,10 +45,11 @@
         <TextView
             android:id="@+id/modules_hint"
             style="@style/CenteredLabel"
-            android:layout_width="110dp"
+            android:layout_width="80dp"
             android:layout_height="22dp"
-            android:autoSizeMinTextSize="9sp"
-            android:autoSizeMaxTextSize="12sp"
+            android:paddingBottom="4dp"
+            android:autoSizeMinTextSize="6sp"
+            android:autoSizeMaxTextSize="11sp"
             android:textColor="@color/neutral" />
     </LinearLayout>
 </ScrollView>

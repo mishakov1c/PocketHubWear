@@ -51,18 +51,22 @@ internal class WatchModules(private val activity: WearActivity) {
             button.isEnabled = shown
             val first = full && module == WatchModule.TABATA
             button.layoutParams = button.layoutParams.apply {
-                this.width = (screenWidth * if (first) 0.66f else 0.77f).roundToInt()
+                this.width = (screenWidth * if (first) 0.54f else 0.77f).roundToInt()
                 if (count == 1) height = (64 * density).roundToInt()
             }
             if (first) button.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.module_tabata, 0, 0, 0)
         }
         val settings = activity.requireViewById<View>(R.id.watch_settings)
-        settings.layoutParams = settings.layoutParams.apply { this.width = (screenWidth * 0.67f).roundToInt() }
+        settings.layoutParams = settings.layoutParams.apply { this.width = (screenWidth * if (full) 0.59f else 0.67f).roundToInt() }
     }
 
     fun bindEditor() {
         for (module in WatchModule.entries) {
             val toggle = activity.requireViewById<Switch>(module.toggle)
+            val config = activity.resources.configuration
+            if (config.screenWidthDp < 192 && config.fontScale > 1.1f) {
+                toggle.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
+            }
             // The switch thumb can change state by dragging without producing a click.
             toggle.setOnCheckedChangeListener { _, checked ->
                 val locked = lockedMask()
