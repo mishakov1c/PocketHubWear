@@ -113,4 +113,11 @@
     <string name="audio_trace_empty">No audio events yet</string>
     <string name="audio_trace_prev">Back</string>
     <string name="audio_trace_next">Next</string>
+    <string name="wear_brand" translatable="false">PocketHub Wear</string>
+    <string name="watch_settings">Settings</string>
+    <string name="watch_modules">Modules</string>
+    <string name="watch_back">Back</string>
+    <string name="module_minimum">At least one</string>
+    <string name="module_active">Timer in use</string>
+    <string name="module_count">Enabled %1$d of 3</string>
 </resources>

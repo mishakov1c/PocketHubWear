@@ -32,6 +32,9 @@ class WearActivity : Activity() {
     private val handler = Handler.createAsync(Looper.getMainLooper())
     private val tick = Runnable { render() }
     private var mode: TimerKind? = null
+    private enum class Panel { HOME, SETTINGS, MODULES }
+    private var panel = Panel.HOME
+    private val modules = WatchModules(this)
     internal val wallet = WalletScreens(this)
     private val customEditor = CustomTimerEditor(this, ::show, ::startPlan)
     internal val about = AboutWatchScreen(this, unfinishedTimer = {
@@ -62,6 +65,12 @@ class WearActivity : Activity() {
             TimerNotice.activeTarget(intent, timers, SystemClock.elapsedRealtime())
             else TimerKind.entries.find { it.name == savedInstanceState.getString(SELECTED_MODE) }
         show(initial)
+        if (initial == null && savedInstanceState != null) {
+            when (savedInstanceState.getString("watch_panel")) {
+                Panel.SETTINGS.name -> showSettings()
+                Panel.MODULES.name -> showModules()
+            }
+        }
         if (savedInstanceState != null && initial != null && timers[initial] == null)
             customEditor.restoreState(savedInstanceState, initial)
     }
@@ -75,6 +84,7 @@ class WearActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(SELECTED_MODE, mode?.name)
+        outState.putString("watch_panel", panel.name)
         customEditor.saveState(outState)
         super.onSaveInstanceState(outState)
     }
@@ -89,7 +99,11 @@ class WearActivity : Activity() {
 
     private fun navigateBack() {
         if (customEditor.back()) return
-        if (about.active) {
+        if (about.active || panel == Panel.MODULES) {
+            showSettings()
+            return
+        }
+        if (panel == Panel.SETTINGS) {
             show(null)
             return
         }
@@ -145,7 +159,23 @@ class WearActivity : Activity() {
         about.onInstallerResult(requestCode)
     }
 
+    private fun showSettings() {
+        if (about.active) about.close()
+        panel = Panel.SETTINGS
+        setContentView(R.layout.watch_settings)
+        requireViewById<Button>(R.id.modules).setOnClickListener { showModules() }
+        requireViewById<Button>(R.id.about).setOnClickListener { about.open() }
+        requireViewById<Button>(R.id.watch_back).setOnClickListener { show(null) }
+    }
+
+    private fun showModules() {
+        panel = Panel.MODULES
+        setContentView(R.layout.watch_modules)
+        modules.bindEditor()
+    }
+
     private fun show(kind: TimerKind?) {
+        panel = Panel.HOME
         customEditor.close()
         if (about.active) about.close()
         ambient.follow(false)
@@ -157,10 +187,8 @@ class WearActivity : Activity() {
                 wallet.homeShown()
                 requireViewById<Button>(R.id.first).setOnClickListener { show(TimerKind.TABATA) }
                 requireViewById<Button>(R.id.second).setOnClickListener { show(TimerKind.POMODORO) }
-                requireViewById<Button>(R.id.about).setOnClickListener {
-                    wallet.homeShown()
-                    about.open()
-                }
+                modules.bindHome()
+                requireViewById<Button>(R.id.watch_settings).setOnClickListener { showSettings() }
                 requireViewById<Button>(R.id.wallet).apply {
                     setOnClickListener { wallet.open() }
                     setOnLongClickListener {
@@ -308,7 +336,7 @@ class WearActivity : Activity() {
                     paintTimer(session, sample, now)
                 }
             }
-            if (mode == null && !wallet.active && !about.active) {
+            if (mode == null && panel == Panel.HOME && !wallet.active && !about.active) {
                 val id = if (kind == TimerKind.TABATA) R.id.first else R.id.second
                 val name = getString(kind.label())
                 val suffix = when {
@@ -321,6 +349,7 @@ class WearActivity : Activity() {
                     if (suffix == null) name else getString(R.string.overview, name, suffix)
             }
         }
+        if (panel == Panel.MODULES) modules.refreshEditor()
         if (!visible || dim != null) return
         if (delay != Long.MAX_VALUE) handler.postAtTime(tick, sampledAt + delay)
     }

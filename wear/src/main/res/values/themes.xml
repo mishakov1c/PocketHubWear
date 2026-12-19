@@ -49,4 +49,21 @@
         <item name="android:padding">11dp</item>
         <item name="android:scaleType">fitCenter</item>
     </style>
+    <style name="ModuleButton" parent="MenuButton">
+        <item name="android:layout_width">@dimen/module_width</item>
+        <item name="android:layout_marginTop">0dp</item>
+        <item name="android:background">@drawable/module_row</item>
+        <item name="android:paddingHorizontal">9dp</item>
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+    </style>
+
+    <style name="ModuleSwitch" parent="ModuleButton">
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:switchPadding">3dp</item>
+        <item name="android:trackTint">@color/module_switch_track</item>
+        <item name="android:thumbTint">@color/module_switch_thumb</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:maxLines">1</item>
+    </style>
 </resources>

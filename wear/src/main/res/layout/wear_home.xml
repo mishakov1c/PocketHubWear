@@ -11,34 +11,41 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingTop="10dp"
-        android:paddingBottom="16dp">
+        android:paddingVertical="0dp">
 
-    <TextView
-        android:id="@+id/title"
-        style="@style/CenteredLabel"
-        android:layout_width="88dp"
-        android:layout_height="@dimen/home_title_height"
-        android:text="@string/app_name"
-        android:textColor="@color/accent" />
+        <TextView
+            android:id="@+id/title"
+            style="@style/CenteredLabel"
+            android:layout_width="110dp"
+            android:layout_height="22dp"
+            android:text="@string/wear_brand"
+            android:textColor="@color/accent" />
 
-    <Button
-        android:id="@+id/first"
-        style="@style/HomeButton"
-        android:text="@string/tabata" />
+        <Button
+            android:id="@+id/first"
+            style="@style/ModuleButton"
+            android:drawableStart="@drawable/module_tabata"
+            android:drawableEnd="@drawable/module_arrow"
+            android:text="@string/tabata" />
 
-    <Button
-        android:id="@+id/second"
-        style="@style/HomeButton"
-        android:text="@string/pomodoro" />
+        <Button
+            android:id="@+id/second"
+            style="@style/ModuleButton"
+            android:drawableStart="@drawable/module_pomodoro"
+            android:drawableEnd="@drawable/module_arrow"
+            android:text="@string/pomodoro" />
 
-    <Button
-        android:id="@+id/wallet"
-        style="@style/HomeButton"
-        android:text="@string/wallet" />
-    <Button
-        android:id="@+id/about"
-        style="@style/HomeButton"
-        android:text="@string/about_watch" />
+        <Button
+            android:id="@+id/wallet"
+            style="@style/ModuleButton"
+            android:drawableStart="@drawable/module_wallet"
+            android:drawableEnd="@drawable/module_arrow"
+            android:text="@string/wallet" />
+
+        <Button
+            android:id="@+id/watch_settings"
+            style="@style/ModuleButton"
+            android:drawableStart="@drawable/module_settings"
+            android:text="@string/watch_settings" />
     </LinearLayout>
 </ScrollView>

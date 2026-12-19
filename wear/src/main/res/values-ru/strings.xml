@@ -112,4 +112,10 @@
     <string name="audio_trace_empty">Пока нет событий звука</string>
     <string name="audio_trace_prev">Назад</string>
     <string name="audio_trace_next">Далее</string>
+    <string name="watch_settings">Настройки</string>
+    <string name="watch_modules">Модули</string>
+    <string name="watch_back">Назад</string>
+    <string name="module_minimum">Минимум один</string>
+    <string name="module_active">Таймер активен</string>
+    <string name="module_count">Включено %1$d из 3</string>
 </resources>

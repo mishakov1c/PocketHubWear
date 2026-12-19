@@ -122,6 +122,8 @@ class AboutWatchTest {
         content.layout(0, 0, size, size)
         content.fullScroll(View.FOCUS_DOWN)
         shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(view(R.id.watch_settings).isAttachedToWindow)
+        click(R.id.watch_settings)
         assertTrue(view(R.id.about).isAttachedToWindow)
         assertTrue(text(R.id.about).contains("приложении"))
         click(R.id.about)
@@ -133,15 +135,18 @@ class AboutWatchTest {
         assertUpdateButtonsOnly()
         assertTrue(check.isEnabled && check.visibility == View.VISIBLE)
         assertEquals("Проверить обновления", text(R.id.update_check))
-        assertEquals("0.2.0-beta.1", BuildConfig.VERSION_NAME.removeSuffix("-dev"))
+        assertEquals("0.2.0-beta.2", BuildConfig.VERSION_NAME.removeSuffix("-dev"))
         assertEquals(activity.getString(R.string.update_version, BuildConfig.VERSION_NAME), text(R.id.about_current))
         assertEquals(View.GONE, view(R.id.update_apply).visibility)
+        activity.watchBack()
+        assertNotNull(activity.findViewById<View>(R.id.modules))
         activity.watchBack()
         assertNotNull(activity.findViewById<View>(R.id.wallet))
     }
 
     @Test @Config(qualifiers = "en-rUS-sw160dp-w160dp-h160dp-round-watch-xhdpi")
     fun englishAboutPageHasOnlyUpdaterControls() {
+        click(R.id.watch_settings)
         click(R.id.about)
         assertUpdateButtonsOnly()
         assertEquals(activity.getString(R.string.update_check), text(R.id.update_check))

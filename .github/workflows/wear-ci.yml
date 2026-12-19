@@ -1,16 +1,16 @@
-name: Check Wear beta 0.2.0-beta.1
+name: Check Wear beta 0.2.0-beta.2
 
 on:
   push:
     branches:
-      - codex/wear-020-menu
+      - codex/wear-modules
 
 permissions:
   contents: read
 
 jobs:
   check:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/codex/wear-020-menu'
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/codex/wear-modules'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -48,7 +48,7 @@ jobs:
       - name: Keep the unsigned release candidate for independent verification
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: PocketHubWear-0.2.0-beta.1-unsigned
+          name: PocketHubWear-0.2.0-beta.2-unsigned
           path: wear/build/outputs/apk/release/wear-release-unsigned.apk
           if-no-files-found: error
           compression-level: 0
@@ -56,7 +56,7 @@ jobs:
 
 
   wear-upgrade:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/codex/wear-020-menu'
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/codex/wear-modules'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -67,9 +67,17 @@ jobs:
       - name: Check Android Keystore and Wallet across restart and in-place upgrade
         shell: bash
         run: bash ci/wear-upgrade-emulator.sh
+      - name: Synthetic launcher and module settings on round API 36 watches
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Wear-modules-${{ github.sha }}
+          path: ${{ runner.temp }}/pockethubwear-upgrade-fixture/modules-*.png
+          if-no-files-found: error
+          retention-days: 7
 
   wear-screen-off:
-    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/codex/wear-020-menu'
+    if: github.repository == 'mishakov1c/PocketHubWear' && github.ref == 'refs/heads/codex/wear-modules'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

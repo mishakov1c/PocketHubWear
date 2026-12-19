@@ -11,4 +11,5 @@
     <dimen name="wallet_width">146dp</dimen>
     <dimen name="wallet_height">112dp</dimen>
     <dimen name="wallet_row_height">56dp</dimen>
+    <dimen name="module_width">150dp</dimen>
 </resources>
