@@ -72,7 +72,7 @@ class WearUpdateTest {
         assertEquals("0.1.1", GitHubWearUpdates.candidate(row("0.1.1").toString(), version("0.1.0"), en)?.name)
     }
 
-    @Test fun previousBetaSeesThisCandidateExactlyOnce() {
+    @Test fun beta13SeesBeta14ExactlyOnce() {
         val previous = "0.1.0-beta.13"
         val candidate = "0.1.0-beta.14"
         val catalog = feed(row(previous), row(candidate))
@@ -80,6 +80,29 @@ class WearUpdateTest {
         assertEquals(candidate, offered.name)
         assertEquals(hash, offered.digest)
         assertNull(GitHubWearUpdates.candidate(catalog, version(candidate), ru))
+    }
+
+    @Test fun acceptedBetaMovesToStableAndTheStableChannelStaysCurrent() {
+        val previous = "0.1.0-beta.14"
+        val stable = "0.1.0"
+        val requests = mutableListOf<String>()
+        val source = GitHubWearUpdates(nanoTime = { 0L }) { url ->
+            assertEquals("raw.githubusercontent.com", url.host)
+            val channel = url.path.substringAfterLast('/').removeSuffix(".json")
+            assertTrue(url.path.endsWith("/update-feed/$channel.json"))
+            requests += channel
+            val manifest = JSONObject().put("schema", 1).put("channel", channel)
+                .put("releases", JSONArray().put(row(stable)))
+            Response(url, manifest.toString().encodeToByteArray())
+        }
+        val offer = requireNotNull(source.check(version(previous), ru))
+        assertEquals(stable, offer.name)
+        assertEquals(hash, offer.digest)
+        assertEquals("https://github.com/mishakov1c/PocketHubWear/releases/download/v0.1.0/PocketHubWear-0.1.0.apk", offer.assetUrl)
+        assertNull(source.check(version(stable), ru))
+        assertEquals(listOf("beta", "stable"), requests)
+        assertTrue(SystemWearInstaller.isNewOfficialWearArchive(apk(previous, 14L), apk(stable, 15L), stable))
+        assertFalse(SystemWearInstaller.isNewOfficialWearArchive(apk(previous, 14L), apk(stable, 14L), stable))
     }
 
     @Test fun rejectsUnexpectedAssetNameUrlSizeAndDuplicateMetadata() {

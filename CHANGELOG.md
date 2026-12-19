@@ -1,3 +1,8 @@
+## 0.1.0
+
+- First stable Wear OS release following manual acceptance of 0.1.0-beta.14. The app retains the tested Tabata cues, Pomodoro, wallet and optional workout diagnostics.
+- Version code 15 supports an in-place update from beta.14. After installation, update checks follow the stable channel.
+
 ## 0.1.0-beta.14
 
 - Tabata now plays one short double beep three seconds before each transition. Keep going until the next cue.
