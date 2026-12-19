@@ -57,7 +57,7 @@ internal class WatchModules(private val activity: WearActivity) {
             if (first) button.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.module_tabata, 0, 0, 0)
         }
         val settings = activity.requireViewById<View>(R.id.watch_settings)
-        settings.layoutParams = settings.layoutParams.apply { this.width = (screenWidth * if (full) 0.59f else 0.67f).roundToInt() }
+        settings.layoutParams = settings.layoutParams.apply { this.width = (screenWidth * if (full) 0.64f else 0.69f).roundToInt() }
     }
 
     fun bindEditor() {

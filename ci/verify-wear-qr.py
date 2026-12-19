@@ -28,7 +28,9 @@ def find(predicate):
         found = list(filter(predicate, tree()))
         if found:
             return found[0]
-    raise AssertionError("Required visible control not found")
+    (folder / "modules-failure.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    visible = [n.get("resource-id") for n in tree() if n.get("resource-id")]
+    raise AssertionError(f"Required visible control not found. Visible IDs: {visible}")
 
 def tap(predicate):
     node = find(predicate)
@@ -38,6 +40,20 @@ def tap(predicate):
 
 def by_id(value):
     return lambda node: node.get("resource-id") == f"{app}:id/{value}"
+
+def open_settings():
+    # The round watch can consume the first input while waking or after an app locale change.
+    # Retry only if still on the launcher. Never send a blind tap to a different panel.
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    for attempt in range(2):
+        tap(by_id("watch_settings"))
+        nodes = tree()
+        if any(by_id("modules")(node) for node in nodes):
+            return
+        if not any(by_id("watch_settings")(node) for node in nodes):
+            break
+        print("Launcher still visible after settings tap", attempt + 1)
+    find(by_id("modules"))
 
 def by_word(value):
     return lambda node: value in (node.get("text"), node.get("content-desc"))
@@ -67,7 +83,7 @@ for px, font in [(384, "1.0"), (404, "1.5")]:
         (folder / f"modules-{px}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
     capture_modules("home", "watch_settings")
-    tap(by_id("watch_settings"))
+    open_settings()
     capture_modules("settings", "modules")
     tap(by_id("modules"))
     capture_modules("all", "module_wallet")
@@ -80,7 +96,7 @@ for px, font in [(384, "1.0"), (404, "1.5")]:
     shell("am", "start", "-W", "-n", f"{app}/dev.mishakov.pockethub.wear.WearActivity")
     capture_modules("single", "first")
     assert not any(by_id(name)(node) for node in tree() for name in ("second", "wallet"))
-    tap(by_id("watch_settings"))
+    open_settings()
     tap(by_id("modules"))
     tap(by_id("module_pomodoro"))
     tap(by_id("module_wallet"))

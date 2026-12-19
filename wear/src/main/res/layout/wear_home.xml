@@ -46,6 +46,8 @@
         <Button
             android:id="@+id/watch_settings"
             style="@style/ModuleButton"
+            android:maxLines="1"
+            android:autoSizeMinTextSize="7sp"
             android:drawableStart="@drawable/module_settings"
             android:text="@string/watch_settings" />
     </LinearLayout>
