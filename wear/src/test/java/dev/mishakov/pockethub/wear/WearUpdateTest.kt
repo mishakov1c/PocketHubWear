@@ -167,6 +167,15 @@ class WearUpdateTest {
         val beta = "1.1.0-beta.2"
         val catalog = feed(row("1.0.1"), row(beta), row("1.1.0-beta.1"))
         assertNull(GitHubWearUpdates.candidate(catalog, stable, ru, false))
+        val staleCatalog = feed(row("1.0.1"), row("1.1.0-beta.1"))
+        assertNull(GitHubWearUpdates.candidate(staleCatalog, stable, ru, true))
+        val staleFallback = GitHubWearUpdates(nanoTime = { 0L }) { url ->
+            if (url.host == "raw.githubusercontent.com") Response(url, code = 404)
+            else Response(url, staleCatalog.encodeToByteArray())
+        }
+        assertNull(staleFallback.check(stable, ru, true))
+        assertFalse(SystemWearInstaller.isNewOfficialWearArchive(
+            apk("1.0.1", 21L), apk("1.1.0-beta.1", 20L), "1.1.0-beta.1"))
         assertEquals(beta, GitHubWearUpdates.candidate(catalog, stable, ru, true)?.name)
         assertEquals(beta, GitHubWearUpdates.candidate(catalog, priorBeta, ru, true)?.name)
         assertNull(GitHubWearUpdates.candidate(catalog, priorBeta, ru, false))
