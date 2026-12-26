@@ -198,6 +198,12 @@ internal class GitHubWearUpdates(
         private const val CHECK_TIMEOUT = 18_000_000_000L
         private const val DOWNLOAD_TIMEOUT = 70_000_000_000L
         private val SHA = Regex("[0-9a-f]{64}")
+        // 1.0.1 is a bridge released after 1.1.0-beta.1: code 21 > code 20,
+        // even though semantic version ordering is reversed. The stale beta is
+        // ineligible on the bridge (including API fallback or a lagging feed).
+        // All downloads still undergo the installer's independent versionCode check.
+        private val CHANNEL_BRIDGE = requireNotNull(WearVersion.parse("1.0.1"))
+        private val BEFORE_BRIDGE_BETA = requireNotNull(WearVersion.parse("1.1.0-beta.1"))
 
         internal fun candidate(json: String, current: WearVersion, locale: Locale, includeBeta: Boolean = current.preview): WearUpdate? {
             val tokens = JSONTokener(json)
@@ -216,6 +222,7 @@ internal class GitHubWearUpdates(
                 val name = tag.substring(1)
                 val version = WearVersion.parse(name) ?: continue
                 if (release.opt("prerelease") != version.preview || version <= current || (!includeBeta && version.preview)) continue
+                if (current >= CHANNEL_BRIDGE && version.preview && version <= BEFORE_BRIDGE_BETA) continue
                 val expectedName = "PocketHubWear-$name.apk"
                 val assets = release.optJSONArray("assets") ?: continue
                 val asset = (0 until minOf(assets.length(), 32)).mapNotNull { assets.optJSONObject(it) }
