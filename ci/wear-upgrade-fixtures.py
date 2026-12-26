@@ -139,8 +139,8 @@ internal class PHWMediaLabFixture : MediaPcLink {
     override fun phones(done: (List<MediaPcPhone>?) -> Unit) {
         done(listOf(MediaPcPhone("fixture-phone", "Телефон (тест)")))
     }
-    override fun request(phone: String, request: MediaPcRequest, done: (MediaPcReply?) -> Unit) {
-        check(phone == "fixture-phone")
+    override fun request(phone: String, request: MediaPcRequest, active: () -> Boolean, done: (MediaPcReply?) -> Unit) {
+        check(active() && phone == "fixture-phone")
         when (request.operation) {
             "list" -> done(MediaPcReply("ok", listOf(MediaPcDevice(a, "Ноутбук"), MediaPcDevice(b, "Рабочий ПК"))))
             "state", "command" -> {
@@ -155,7 +155,7 @@ internal class PHWMediaLabFixture : MediaPcLink {
                         else -> error("invalid command")
                     }
                 }
-                done(MediaPcReply("ok", state = MediaPcState(a, "Ноутбук", b, true, a, "1", "a".repeat(43),
+                done(MediaPcReply("ok", state = MediaPcState(a, "Ноутбук", b, true, a, "1", "A".repeat(43),
                     playing, "Тестовая композиция $track", "Исполнитель", "", true, true, true, "ready"),
                     result = if (request.operation == "command") "accepted" else null))
             }

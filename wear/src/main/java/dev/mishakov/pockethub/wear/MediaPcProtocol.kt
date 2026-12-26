@@ -2,6 +2,7 @@ package dev.mishakov.pockethub.wear
 
 import org.json.JSONArray
 import org.json.JSONObject
+import android.util.Base64
 import android.util.JsonReader
 import android.util.JsonToken
 import java.io.StringReader
@@ -30,12 +31,25 @@ internal object MediaPcProtocol {
     const val MAX_REPLY = 8192
     const val TOKEN_AGE_MS = 5_000L
     private val idPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-    private val decimal = Regex("0|[1-9][0-9]{0,18}")
+    private val decimal = Regex("[1-9][0-9]{0,18}")
     private val token = Regex("[A-Za-z0-9_-]{43}")
     private val relayStatuses = setOf("ok", "disabled", "denied", "offline", "busy", "invalid", "unknown")
     private val stateStatuses = setOf("ready", "noSession", "disabled", "unavailable", "busy")
     private val results = setOf("accepted", "already", "stale", "unavailable", "busy", "denied", "failed")
-    fun validId(value: String) = idPattern.matches(value)
+    fun validId(value: String) = idPattern.matches(value) && value != "00000000-0000-0000-0000-000000000000"
+    private fun validToken(value: String): Boolean {
+        if (!token.matches(value)) return false
+        return runCatching {
+            val flags = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+            val decoded = Base64.decode(value, flags)
+            try { decoded.size == 32 && Base64.encodeToString(decoded, flags) == value }
+            finally { decoded.fill(0) }
+        }.getOrDefault(false)
+    }
+    private fun JSONObject.only(required: Set<String>, vararg optional: String) {
+        val fields = keys().asSequence().toSet()
+        require(fields.containsAll(required) && fields.all { it in required || it in optional })
+    }
     private fun safeLabel(value: String, size: Int) = value.take(size).trimEnd { it.isHighSurrogate() }
         .filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }.trim()
     fun deviceLabel(value: String) = safeLabel(value, 64)
@@ -83,19 +97,26 @@ internal object MediaPcProtocol {
         require(root.get("v") == 1 && root.literal("requestId") == request.id)
         val status = root.literal("status")
         require(status in relayStatuses)
-        if (status != "ok") return@runCatching MediaPcReply(status)
+        val common = setOf("v", "requestId", "status")
+        if (status != "ok") {
+            root.only(common)
+            return@runCatching MediaPcReply(status)
+        }
         when (request.operation) {
             "list" -> {
+                root.only(common + "pcs")
                 val raw = root.get("pcs") as? JSONArray ?: error("invalid device list")
                 require(raw.length() <= 32)
                 val pcs = List(raw.length()) { i ->
                     val item = raw.getJSONObject(i)
+                    item.only(setOf("pcId", "pcName"))
                     MediaPcDevice(item.id("pcId"), item.label("pcName", 64).also { require(it.isNotEmpty()) })
                 }
                 require(pcs.map { it.id }.toSet().size == pcs.size)
                 MediaPcReply(status, pcs)
             }
             "state", "command" -> {
+                root.only(common + "state" + if (request.operation == "command") setOf("result") else emptySet())
                 val result = if (request.operation == "command")
                     root.literal("result").also { require(it in results) } else null
                 val sample = state(root.getJSONObject("state"))
@@ -135,6 +156,8 @@ internal object MediaPcProtocol {
     }
 
     private fun state(raw: JSONObject): MediaPcState {
+        raw.only(setOf("pcId", "pcName", "instanceId", "available", "sessionId", "revision", "stateToken",
+            "playing", "title", "artist", "capabilities", "status"), "source")
         val pcId = raw.id("pcId")
         val name = raw.label("pcName", 64).also { require(it.isNotEmpty()) }
         val instance = raw.id("instanceId")
@@ -147,16 +170,17 @@ internal object MediaPcProtocol {
         val artist = raw.label("artist", 128)
         val source = if (raw.has("source")) raw.label("source", 128) else ""
         val capabilities = raw.getJSONObject("capabilities")
+        capabilities.only(setOf("playPause", "previous", "next"))
         val pp = capabilities.flag("playPause")
         val prev = capabilities.flag("previous")
         val next = capabilities.flag("next")
         val status = raw.literal("status").also { require(it in stateStatuses) }
         if (status == "ready") {
-            require(available && validId(session) && decimal.matches(revision) && token.matches(tokenValue))
+            require(available && validId(session) && decimal.matches(revision) &&
+                (revision.toLongOrNull() ?: 0L) > 0 && validToken(tokenValue))
         } else {
-            require(!pp && !prev && !next)
-            if (status in setOf("noSession", "disabled", "unavailable"))
-                require(session.isEmpty() && revision.isEmpty() && tokenValue.isEmpty())
+            require(!available && !pp && !prev && !next &&
+                session.isEmpty() && revision.isEmpty() && tokenValue.isEmpty())
         }
         // A non-ready reply may not reveal obsolete metadata nor enable any mutation.
         return MediaPcState(pcId, name, instance, available, session, revision, tokenValue, playing,

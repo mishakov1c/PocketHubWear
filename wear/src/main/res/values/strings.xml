@@ -146,4 +146,5 @@
     <string name="media_pc_play">Play</string>
     <string name="media_pc_pause">Pause</string>
     <string name="media_pc_next">Next</string>
+    <string name="media_pc_updating">Updating…</string>
 </resources>

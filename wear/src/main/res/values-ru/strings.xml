@@ -144,4 +144,5 @@
     <string name="media_pc_play">Воспроизвести</string>
     <string name="media_pc_pause">Приостановить</string>
     <string name="media_pc_next">Следующий</string>
+    <string name="media_pc_updating">Обновление…</string>
 </resources>

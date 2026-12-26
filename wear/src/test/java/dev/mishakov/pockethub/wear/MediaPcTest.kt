@@ -26,7 +26,7 @@ class MediaPcTest {
     private val a = "11111111-1111-4111-8111-111111111111"
     private val b = "22222222-2222-4222-8222-222222222222"
     private val instance = "33333333-3333-4333-8333-333333333333"
-    private val token = "a".repeat(43)
+    private val token = "A".repeat(43)
     // Construct exact wire independently from parser.
     private fun wireState(playing: Boolean = false) = JSONObject().put("pcId", a).put("pcName", "Ноутбук")
         .put("instanceId", instance).put("available", true).put("sessionId", b).put("revision", "9")
@@ -47,7 +47,8 @@ class MediaPcTest {
         var commandCallback: ((MediaPcReply?) -> Unit)? = null
         var requested: MediaPcRequest? = null
         override fun phones(done: (List<MediaPcPhone>?) -> Unit) { done(nodes) }
-        override fun request(phone: String, request: MediaPcRequest, done: (MediaPcReply?) -> Unit) {
+        override fun request(phone: String, request: MediaPcRequest, active: () -> Boolean, done: (MediaPcReply?) -> Unit) {
+            check(active())
             requests += phone to request.operation
             when (request.operation) {
                 "list" -> done(MediaPcReply("ok", listOf(MediaPcDevice(sample.pcId, sample.pcName))))
@@ -71,6 +72,12 @@ class MediaPcTest {
         assertNull(MediaPcProtocol.parse(r, body(wireState().put("pcId", b))))
         assertNull(MediaPcProtocol.parse(r, body(wireState().put("playing", "false"))))
         assertNull(MediaPcProtocol.parse(r, body(wireState().put("stateToken", "short"))))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("stateToken", "a".repeat(43)))))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("revision", "0"))))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("revision", "9999999999999999999"))))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("instanceId", "00000000-0000-0000-0000-000000000000"))))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("status", "busy"))))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("unexpected", "field"))))
         assertNull(MediaPcProtocol.parse(r, body(wireState().put("title", "x".repeat(129)))))
         assertNull(MediaPcProtocol.parse(r, body().decodeToString().replace("\"v\":1", "\"v\":1,\"v\":1").encodeToByteArray()))
         assertNull(MediaPcProtocol.parse(r, ByteArray(MediaPcProtocol.MAX_REPLY + 1)))
@@ -78,6 +85,36 @@ class MediaPcTest {
         assertTrue(runCatching { MediaPcProtocol.request("command", b, sample, "next") }.isFailure)
         val previous = MediaPcProtocol.request("command", a, sample, "previous")
         assertFalse(JSONObject(previous.bytes.decodeToString()).getJSONObject("command").has("playing"))
+    }
+
+    @Test fun exactSharedPcFixtureStateCommandAndResponseAgree() {
+        val bytes = requireNotNull(javaClass.classLoader?.getResourceAsStream("pw010-wire.json")).use { it.readBytes() }
+        // Git blob object digest of the exact PC fixture, not a manually recreated schema.
+        val blob = ("blob " + bytes.size + "\u0000").encodeToByteArray() + bytes
+        val hash = java.security.MessageDigest.getInstance("SHA-1").digest(blob).joinToString("") { "%02x".format(it) }
+        assertEquals("84a8dd0bd59ca630635bf95725e4fdf77c6974fd", hash)
+        val fixture = JSONObject(bytes.decodeToString())
+        val expected = fixture.getJSONObject("command")
+        val pcId = expected.getString("pcId")
+        val read = MediaPcProtocol.request("state", pcId)
+        fun envelope(request: MediaPcRequest) = JSONObject().put("v", 1).put("requestId", request.id).put("status", "ok")
+        val initial = requireNotNull(MediaPcProtocol.parse(read, envelope(read).put("state", fixture.getJSONObject("state"))
+            .toString().encodeToByteArray())?.state)
+        assertFalse(initial.previous)
+        val request = MediaPcProtocol.request("command", pcId, initial, "setPlaying")
+        val command = JSONObject(request.bytes.decodeToString()).getJSONObject("command")
+        val keys = expected.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            assertEquals(if (key == "requestId") request.id else expected.get(key), command.get(key))
+        }
+        val response = fixture.getJSONObject("response")
+        val confirmed = requireNotNull(MediaPcProtocol.parse(request, envelope(request)
+            .put("result", response.getString("result")).put("state", response.getJSONObject("state"))
+            .toString().encodeToByteArray()))
+        assertEquals("accepted", confirmed.result)
+        assertTrue(confirmed.state!!.playing)
+        assertEquals("8", confirmed.state.revision)
     }
 
     private fun WearActivity.click(id: Int) = assertTrue(requireViewById<View>(id).performClick())

@@ -25,7 +25,7 @@ internal class MediaPcScreen(
         private const val POLL_MS = 2_400L
         private const val RPC_TIMEOUT = 3_000L
     }
-    private val prefs = activity.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val prefs by lazy { activity.getSharedPreferences(FILE, Context.MODE_PRIVATE) }
     private val main = Handler(Looper.getMainLooper())
     private var generation = 0L
     private var pending = false
@@ -35,6 +35,7 @@ internal class MediaPcScreen(
     private var phones = emptyList<MediaPcPhone>()
     private var sample: MediaPcState? = null
     private var sampledAt = 0L
+    private var requestStartedAt = 0L
     private var message = R.string.media_pc_connecting
     private var timeout: Runnable? = null
     private val poll = Runnable {
@@ -60,6 +61,7 @@ internal class MediaPcScreen(
         main.removeCallbacks(poll)
         sample = null
         sampledAt = 0
+        requestStartedAt = 0
     }
 
     fun open() {
@@ -120,6 +122,7 @@ internal class MediaPcScreen(
     private fun begin(onTimeout: () -> Unit): Long {
         val attempt = ++generation
         pending = true
+        requestStartedAt = now()
         timeout?.let(main::removeCallbacks)
         timeout = Runnable {
             if (current(attempt) && pending) {
@@ -172,7 +175,7 @@ internal class MediaPcScreen(
         if (!usable()) return
         val request = MediaPcProtocol.request("list")
         val attempt = begin { fail(R.string.media_pc_offline) }
-        link.request(selected, request) { reply ->
+        link.request(selected, request, { current(attempt) && pending }) { reply ->
             if (!end(attempt)) return@request
             if (reply?.status != "ok") {
                 fail(relayMessage(reply?.status))
@@ -222,10 +225,11 @@ internal class MediaPcScreen(
         val selectedPc = pc ?: return
         val selectedPhone = phone ?: return
         if (!usable() || pending || choosing) return
-        // The previous metadata stays visible without an optimistic state change. Pending disables actions.
+        // The previous metadata remains visible and clearly marked as updating. Pending disables actions.
+        if (sample != null) message = R.string.media_pc_updating
         val request = MediaPcProtocol.request("state", selectedPc)
         val attempt = begin { fail(R.string.media_pc_offline) }
-        link.request(selectedPhone, request) { reply ->
+        link.request(selectedPhone, request, { current(attempt) && pending }) { reply ->
             if (!end(attempt)) return@request
             if (!acceptState(reply)) return@request
             main.postDelayed(poll, POLL_MS)
@@ -248,7 +252,7 @@ internal class MediaPcScreen(
             fail(R.string.media_pc_unknown)
             paint()
         }
-        link.request(selectedPhone, rpc) { reply ->
+        link.request(selectedPhone, rpc, { current(attempt) && pending }) { reply ->
             if (!end(attempt)) return@request
             if (reply == null || reply.status == "unknown") {
                 fail(R.string.media_pc_unknown)
@@ -283,7 +287,7 @@ internal class MediaPcScreen(
             return false
         }
         sample = incoming
-        sampledAt = now()
+        sampledAt = requestStartedAt
         message = when (incoming.status) {
             "ready" -> if (incoming.playing) R.string.media_pc_playing else R.string.media_pc_paused
             "noSession" -> R.string.media_pc_no_session
