@@ -35,9 +35,10 @@
             android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:layout_marginTop="3dp"
-            android:paddingHorizontal="4dp"
+            android:paddingHorizontal="2dp"
             android:autoSizeTextType="none"
-            android:textSize="12sp"
+            android:switchPadding="1dp"
+            android:textSize="11sp"
             android:maxLines="3"
             android:text="@string/update_include_beta"
             android:saveEnabled="false" />
