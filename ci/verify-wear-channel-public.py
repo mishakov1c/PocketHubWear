@@ -86,7 +86,7 @@ def set_channel(want):
     n=channel()
     if n.get("checked") != want:
         assert tap(lambda n: rid(n)=="update_include_beta",scroll=True)
-    assert wait_for(lambda n: rid(n)=="update_include_beta" and n.get("checked")==want)
+    assert wait_for(lambda n: rid(n)=="update_include_beta" and n.get("checked")==want) is not None
 def check_current():
     assert tap(lambda n: rid(n)=="update_check",scroll=True)
     wait_for(lambda n: rid(n)=="update_status" and ("up to date" in text(n).lower() or "актуальна" in text(n).lower()))
