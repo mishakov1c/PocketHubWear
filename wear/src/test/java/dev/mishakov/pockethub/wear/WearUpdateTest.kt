@@ -174,6 +174,7 @@ class WearUpdateTest {
             else Response(url, staleCatalog.encodeToByteArray())
         }
         assertNull(staleFallback.check(stable, ru, true))
+        assertEquals("1.0.2-beta.1", GitHubWearUpdates.candidate(feed(row("1.0.2-beta.1")), stable, ru, true)?.name)
         assertFalse(SystemWearInstaller.isNewOfficialWearArchive(
             apk("1.0.1", 21L), apk("1.1.0-beta.1", 20L), "1.1.0-beta.1"))
         assertEquals(beta, GitHubWearUpdates.candidate(catalog, stable, ru, true)?.name)

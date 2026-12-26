@@ -222,7 +222,7 @@ internal class GitHubWearUpdates(
                 val name = tag.substring(1)
                 val version = WearVersion.parse(name) ?: continue
                 if (release.opt("prerelease") != version.preview || version <= current || (!includeBeta && version.preview)) continue
-                if (current >= CHANNEL_BRIDGE && version.preview && version <= BEFORE_BRIDGE_BETA) continue
+                if (current >= CHANNEL_BRIDGE && version == BEFORE_BRIDGE_BETA) continue
                 val expectedName = "PocketHubWear-$name.apk"
                 val assets = release.optJSONArray("assets") ?: continue
                 val asset = (0 until minOf(assets.length(), 32)).mapNotNull { assets.optJSONObject(it) }
