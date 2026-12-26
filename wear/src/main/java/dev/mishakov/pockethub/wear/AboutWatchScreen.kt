@@ -36,7 +36,7 @@ internal class AboutWatchScreen(
     private var candidate: WearUpdate? = null
     // Local, explicit channel preference. Existing preview installations remain opted-in
     // until the user chooses otherwise; a fresh stable installation starts opted-out.
-    private val updatePrefs = activity.getSharedPreferences("wear_update", Context.MODE_PRIVATE)
+    private val updatePrefs by lazy { activity.getSharedPreferences("wear_update", Context.MODE_PRIVATE) }
 
     private fun receivesBeta(): Boolean {
         val version = runCatching { installer.installedVersion }.getOrDefault("")
