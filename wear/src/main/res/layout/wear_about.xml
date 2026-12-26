@@ -28,6 +28,19 @@
             android:gravity="center"
             android:textAppearance="@android:style/TextAppearance.Material.Small"
             android:textSize="12sp" />
+        <Switch
+            android:id="@+id/update_include_beta"
+            style="@style/ModuleSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:layout_marginTop="3dp"
+            android:paddingHorizontal="4dp"
+            android:autoSizeTextType="none"
+            android:textSize="12sp"
+            android:maxLines="3"
+            android:text="@string/update_include_beta"
+            android:saveEnabled="false" />
         <TextView
             android:id="@+id/update_version"
             android:layout_width="match_parent"

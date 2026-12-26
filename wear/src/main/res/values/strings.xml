@@ -73,6 +73,7 @@
     <string name="wallet_storage_unavailable">Get cards again</string>
     <string name="about_watch">Updates</string>
     <string name="update_version">Version: %1$s</string>
+    <string name="update_include_beta">Receive beta versions</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_new">Available: %1$s</string>

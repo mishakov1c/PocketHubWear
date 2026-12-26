@@ -132,14 +132,14 @@ trace_check() {
 old_trace="$(trace_check seed)"
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=19([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=21([^0-9]|$)'
 new_trace="$(trace_check verify)"
 test "$old_trace" = "$new_trace"
 echo "Stable 0.1.0 capture stopped, legacy and workout reports preserved byte-for-byte: $new_trace"
-verify verify 19
-verify clear 19
-verify verify-empty 19
-echo "PASS direct stable 0.1.0 (15) -> 1.0.0 (19)"
+verify verify 21
+verify clear 21
+verify verify-empty 21
+echo "PASS direct stable 0.1.0 (15) -> 1.0.1 (21)"
 # Independent beta path: only the disposable lab package is cleared between cases.
 # Never uninstall or clear across the signed in-place upgrade itself.
 a uninstall "$app"
@@ -149,16 +149,17 @@ verify verify 18
 verify modules-seed 18
 beta_trace="$(trace_check seed)"
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=19([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=21([^0-9]|$)'
 test "$beta_trace" = "$(trace_check verify)"
-verify verify 19
-verify modules-verify 19
-verify clear 19
-verify verify-empty 19
-echo "PASS accepted beta 0.2.0-beta.3 (18) -> 1.0.0 (19): wallet, module configuration, trace preserved"
+verify verify 21
+verify modules-verify 21
+verify clear 21
+verify verify-empty 21
+echo "PASS accepted beta 0.2.0-beta.3 (18) -> 1.0.1 (21): wallet, module configuration, trace preserved"
 # Restore all module preferences for the existing round-display UI acceptance.
-verify modules-restore 19
+verify modules-restore 21
 zxing="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.4" -name 'core-3.5.4.jar' -type f -print -quit)"
 test -r "$zxing"
 python3 "$WORKFLOW_DIR/verify-wear-qr.py" "$serial" "$app" "$lab" "$zxing"
+python3 "$WORKFLOW_DIR/verify-wear-update-channel.py" "$serial" "$app" "$lab" false
 echo 'API 36 Wear: encrypted fixture survived process death and signed in-place update; clear persisted.'

@@ -52,7 +52,7 @@ internal class WearUpdate(
 }
 
 internal interface WearUpdateSource {
-    fun check(current: WearVersion, locale: Locale): WearUpdate?
+    fun check(current: WearVersion, locale: Locale, includeBeta: Boolean = current.preview): WearUpdate?
     fun download(candidate: WearUpdate, directory: File): File
 }
 
@@ -63,9 +63,9 @@ internal class GitHubWearUpdates(
     private val nanoTime: () -> Long = SystemClock::elapsedRealtimeNanos,
     private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpsURLConnection },
 ) : WearUpdateSource {
-    override fun check(current: WearVersion, locale: Locale): WearUpdate? {
+    override fun check(current: WearVersion, locale: Locale, includeBeta: Boolean): WearUpdate? {
         val deadline = nanoTime() + CHECK_TIMEOUT
-        val channel = if (current.preview) "beta" else "stable"
+        val channel = if (includeBeta) "beta" else "stable"
         val feed = try {
             fetch("$FEED/$channel.json", "raw.githubusercontent.com", minOf(deadline, nanoTime() + FEED_TIMEOUT), "application/json")
         } catch (_: FeedUnavailable) {
@@ -78,10 +78,10 @@ internal class GitHubWearUpdates(
             require(manifest.opt("schema") == 1 && manifest.opt("channel") == channel)
             val releases = requireNotNull(manifest.optJSONArray("releases"))
             require(releases.length() <= 12)
-            return candidate(releases.toString(), current, locale)?.also { requireNotNull(it.digest) }
+            return candidate(releases.toString(), current, locale, includeBeta)?.also { requireNotNull(it.digest) }
         }
-        val url = API + if (current.preview) "?per_page=12" else "/latest"
-        return candidate(fetch(url, "api.github.com", deadline, "application/vnd.github+json"), current, locale)
+        val url = API + if (includeBeta) "?per_page=12" else "/latest"
+        return candidate(fetch(url, "api.github.com", deadline, "application/vnd.github+json"), current, locale, includeBeta)
     }
 
     private fun fetch(url: String, host: String, deadline: Long, accept: String): String {
@@ -199,7 +199,7 @@ internal class GitHubWearUpdates(
         private const val DOWNLOAD_TIMEOUT = 70_000_000_000L
         private val SHA = Regex("[0-9a-f]{64}")
 
-        internal fun candidate(json: String, current: WearVersion, locale: Locale): WearUpdate? {
+        internal fun candidate(json: String, current: WearVersion, locale: Locale, includeBeta: Boolean = current.preview): WearUpdate? {
             val tokens = JSONTokener(json)
             val result = tokens.nextValue()
             require(tokens.nextClean() == '\u0000')
@@ -215,7 +215,7 @@ internal class GitHubWearUpdates(
                 if (!tag.startsWith("v")) continue
                 val name = tag.substring(1)
                 val version = WearVersion.parse(name) ?: continue
-                if (release.opt("prerelease") != version.preview || version <= current || (!current.preview && version.preview)) continue
+                if (release.opt("prerelease") != version.preview || version <= current || (!includeBeta && version.preview)) continue
                 val expectedName = "PocketHubWear-$name.apk"
                 val assets = release.optJSONArray("assets") ?: continue
                 val asset = (0 until minOf(assets.length(), 32)).mapNotNull { assets.optJSONObject(it) }

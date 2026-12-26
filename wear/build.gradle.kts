@@ -10,8 +10,8 @@ android {
     defaultConfig {
         // Wear Data Layer authenticates the installed application ID and certificate.
         applicationId = "dev.mishakov.pockethub.release"
-        versionCode = 19
-        versionName = "1.0.0"
+        versionCode = 21
+        versionName = "1.0.1"
         minSdk = 30
         targetSdk = 36
     }

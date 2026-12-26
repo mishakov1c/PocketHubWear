@@ -72,6 +72,7 @@
     <string name="wallet_storage_unavailable">Получить карты заново</string>
     <string name="about_watch">Обновления</string>
     <string name="update_version">Версия: %1$s</string>
+    <string name="update_include_beta">Получать бета-версии</string>
     <string name="update_check">Проверить обновления</string>
     <string name="update_checking">Проверяем…</string>
     <string name="update_new">Доступна: %1$s</string>
