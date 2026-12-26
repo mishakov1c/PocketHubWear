@@ -90,3 +90,55 @@ for px, font in [(320,"1.0"),(384,"1.0"),(466,"1.5")]:
     tap(text("Ноутбук"),px)
     shell("input","keyevent","KEYCODE_BACK")
     print(f"PASS PW010: actual round {px//2}dp font={font}, selected PC, play/next/previous, offline + switch")
+
+# Observe real UI on a synthetic relay during quiet polling and a physical-style
+# display sleep/wake. Request logs are fixture operations, not real PC traffic.
+px=384
+shell("wm","density","320")
+shell("wm","size",f"{px}x{px}")
+shell("settings","put","system","font_scale","1.0")
+shell("input","keyevent","KEYCODE_WAKEUP")
+shell("am","force-stop",app)
+shell("am","start","-W","-n",f"{app}/dev.mishakov.pockethub.wear.WearActivity")
+tap(rid("media_pc"),px)
+if find(rid("media_pc_play")) is None: tap(text("Ноутбук"),px)
+assert locate(rid("media_pc_play"),px).get("enabled")=="true"
+status=locate(rid("media_pc_status"),px).get("text")
+def reads():
+    return shell("logcat","-d","-s","PHWMediaLabFixture:I").count("RPC state")
+before=reads()
+time.sleep(11)
+after=reads()
+assert 2 <= after-before <= 3,(before,after)
+assert locate(rid("media_pc_status"),px).get("text")==status
+assert locate(rid("media_pc_play"),px).get("enabled")=="true"
+shot(px,"quiet")
+shell("input","keyevent","KEYCODE_SLEEP")
+time.sleep(4)  # Any already-started RPC has finished.
+power=shell("dumpsys","power")
+m=re.search(r"mWakefulness=(\w+)",power)
+assert m and m.group(1) in ("Asleep","Dozing","Dreaming"), (m.group(1) if m else power[:1000])
+asleep=reads()
+time.sleep(12)
+assert reads()==asleep, "Media state request while display sleeping"
+shell("input","keyevent","KEYCODE_WAKEUP")
+shell("wm","dismiss-keyguard")
+time.sleep(2)
+woken=reads()
+assert woken-asleep in (0,1),(asleep,woken)
+if woken==asleep:
+    # A Wear system that returns to its watch face is intentionally not polled.
+    # Open our activity explicitly; if it kept the media screen, resume performs
+    # one state GET, otherwise the ordinary user entry does so.
+    shell("am","start","-W","-n",f"{app}/dev.mishakov.pockethub.wear.WearActivity")
+    if find(rid("media_pc_name")) is None:
+        tap(rid("media_pc"),px)
+        if find(rid("media_pc_play")) is None: tap(text("Ноутбук"),px)
+    assert reads()>asleep, "No fresh state after returning to media"
+assert locate(rid("media_pc_play"),px).get("enabled")=="true"
+shell("input","keyevent","KEYCODE_BACK")
+time.sleep(3)
+closed=reads()
+time.sleep(10)
+assert reads()==closed, "Media state request after leaving screen"
+print(f"PASS quiet native screen: {after-before} states in 11s; display {m.group(1)}: zero state requests; wake refresh; close zero requests")

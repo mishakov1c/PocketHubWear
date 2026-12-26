@@ -92,6 +92,32 @@ fixture = '''
                 val phone = "EMULATOR-WEAR-FIXTURE"
                 val seed = """{"schemaVersion":1,"revision":3,"cards":[{"id":"00000000-0000-4000-8000-000000000001","name":"Synthetic Watch Fixture","format":"CODE128","payload":"001234567890"}]}"""
                 val clear = """{"schemaVersion":1,"revision":7,"cards":[]}"""
+                if (action.startsWith("channel-")) {
+                    val prefs = getSharedPreferences("wear_update", android.content.Context.MODE_PRIVATE)
+                    when (action) {
+                        "channel-seed-on" -> check(prefs.edit().putBoolean("include_beta", true).commit())
+                        "channel-seed-off" -> check(prefs.edit().putBoolean("include_beta", false).commit())
+                        "channel-verify-on" -> check(prefs.contains("include_beta") && prefs.getBoolean("include_beta", false))
+                        "channel-verify-off" -> check(prefs.contains("include_beta") && !prefs.getBoolean("include_beta", true))
+                        "channel-reset" -> check(prefs.edit().remove("include_beta").commit())
+                        else -> error("not a synthetic channel operation")
+                    }
+                    android.util.Log.i("PHWEmulatorFixture", "PASS code=" + code + " action=" + action)
+                    return@Thread
+                }
+                if (action.startsWith("media-choice-")) {
+                    val prefs = getSharedPreferences("media_pc_selection", android.content.Context.MODE_PRIVATE)
+                    when (action) {
+                        "media-choice-seed" -> check(prefs.edit().putString("phone_node", "fixture-phone")
+                            .putString("pc_id", "11111111-1111-4111-8111-111111111111").putString("pc_name", "Ноутбук").commit())
+                        "media-choice-verify" -> check(prefs.getString("phone_node", null) == "fixture-phone" &&
+                            prefs.getString("pc_id", null) == "11111111-1111-4111-8111-111111111111")
+                        "media-choice-clear" -> check(prefs.edit().clear().commit())
+                        else -> error("not a synthetic media choice operation")
+                    }
+                    android.util.Log.i("PHWEmulatorFixture", "PASS code=" + code + " action=" + action)
+                    return@Thread
+                }
                 if (action.startsWith("modules-")) {
                     val prefs = getSharedPreferences("watch_modules", android.content.Context.MODE_PRIVATE)
                     when (action) {
@@ -136,11 +162,13 @@ internal class PHWMediaLabFixture : MediaPcLink {
     private val b = "22222222-2222-4222-8222-222222222222"
     private var playing = false
     private var track = 1
+    private var revision = 1L
     override fun phones(done: (List<MediaPcPhone>?) -> Unit) {
         done(listOf(MediaPcPhone("fixture-phone", "Телефон (тест)")))
     }
     override fun request(phone: String, request: MediaPcRequest, active: () -> Boolean, done: (MediaPcReply?) -> Unit) {
         check(active() && phone == "fixture-phone")
+        android.util.Log.i("PHWMediaLabFixture", "RPC " + request.operation)
         when (request.operation) {
             "list" -> done(MediaPcReply("ok", listOf(MediaPcDevice(a, "Ноутбук"), MediaPcDevice(b, "Рабочий ПК"))))
             "state", "command" -> {
@@ -148,14 +176,16 @@ internal class PHWMediaLabFixture : MediaPcLink {
                 if (pc == b) { done(MediaPcReply("offline")); return }
                 if (request.operation == "command") {
                     val cmd = org.json.JSONObject(request.bytes.decodeToString()).getJSONObject("command")
+                    check(cmd.getString("revision") == revision.toString())
                     when (cmd.getString("action")) {
                         "setPlaying" -> playing = cmd.getBoolean("playing")
                         "next" -> track++
                         "previous" -> track--
                         else -> error("invalid command")
                     }
+                    revision++
                 }
-                done(MediaPcReply("ok", state = MediaPcState(a, "Ноутбук", b, true, a, "1", "A".repeat(43),
+                done(MediaPcReply("ok", state = MediaPcState(a, "Ноутбук", b, true, a, revision.toString(), "A".repeat(43),
                     playing, "Тестовая композиция $track", "Исполнитель", "", true, true, true, "ready"),
                     result = if (request.operation == "command") "accepted" else null))
             }

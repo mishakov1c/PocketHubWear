@@ -2,6 +2,9 @@ package dev.mishakov.pockethub.wear
 
 import android.content.Context
 import android.os.Looper
+import android.os.SystemClock
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.widget.Switch
 import android.widget.TextView
@@ -47,15 +50,17 @@ class MediaPcTest {
         var commandCallback: ((MediaPcReply?) -> Unit)? = null
         var commandGate: (() -> Boolean)? = null
         var delayState = false
+        var phoneLookups = 0
+        var stateGate: (() -> Boolean)? = null
         var stateCallback: ((MediaPcReply?) -> Unit)? = null
         var requested: MediaPcRequest? = null
-        override fun phones(done: (List<MediaPcPhone>?) -> Unit) { done(nodes) }
+        override fun phones(done: (List<MediaPcPhone>?) -> Unit) { phoneLookups++; done(nodes) }
         override fun request(phone: String, request: MediaPcRequest, active: () -> Boolean, done: (MediaPcReply?) -> Unit) {
             check(active())
             requests += phone to request.operation
             when (request.operation) {
                 "list" -> done(MediaPcReply("ok", listOf(MediaPcDevice(sample.pcId, sample.pcName))))
-                "state" -> if (delayState) stateCallback = done else done(MediaPcReply("ok", state = sample))
+                "state" -> { stateGate = active; if (delayState) stateCallback = done else done(MediaPcReply("ok", state = sample)) }
                 "command" -> { requested = request; commandCallback = done; commandGate = active }
             }
         }
@@ -167,7 +172,7 @@ class MediaPcTest {
         activity.pause().stop().destroy()
     }
 
-    @Test fun stateTokenLeaseStartsBeforeRelayRoundTripAndNeverQueuesAStaleAction() {
+    @Test fun expiredTapRefreshesLeaseFromRequestStartAndExecutesExactlyOneIntent() {
         val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
         val fake = FakeLink(MediaPcState(a, "Ноутбук", instance, true, b, "9", token, false,
             "Тест", "", "", true, true, true, "ready")).apply { delayState = true }
@@ -183,7 +188,218 @@ class MediaPcTest {
             click(R.id.media_pc_next)
             assertEquals(0, fake.requests.count { it.second == "command" })
             assertEquals(2, fake.requests.count { it.second == "state" })
+            // Same state, but a newly minted token. No second user tap is required.
+            val fresh = fake.sample.copy(stateToken = "B".repeat(42) + "A")
+            clock = 7100
+            val callback = requireNotNull(fake.stateCallback)
+            callback(MediaPcReply("ok", state = fresh))
+            assertEquals(1, fake.requests.count { it.second == "command" })
+            assertEquals(fresh.stateToken, JSONObject(fake.requested!!.bytes.decodeToString()).getJSONObject("command").getString("stateToken"))
+            callback(MediaPcReply("ok", state = fresh)) // stale duplicate reply cannot replay
+            requireViewById<View>(R.id.media_pc_next).performClick()
+            assertEquals(1, fake.requests.count { it.second == "command" })
+        }
+        controller.pause().stop().destroy()
+    }
+
+    private fun readyState() = MediaPcState(a, "Ноутбук", instance, true, b, "9", token, false,
+        "Тест", "Исполнитель", "", true, true, true, "ready")
+
+    @Test fun silentPollKeepsControlsAndTextStableAndCoalescesOneTap() {
+        val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+        val fake = FakeLink(readyState())
+        with(controller.get()) {
+            mediaPc = MediaPcScreen(this, fake, now = SystemClock::elapsedRealtime, interactive = { true })
+            enableMedia()
+            click(R.id.media_pc)
+            val status = requireViewById<TextView>(R.id.media_pc_status)
+            val title = requireViewById<TextView>(R.id.media_pc_title)
+            val artist = requireViewById<TextView>(R.id.media_pc_artist)
+            val stableStatus = status.text.toString()
+            var redraws = 0
+            val watcher = object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { redraws++ }
+                override fun afterTextChanged(s: Editable?) = Unit
+            }
+            listOf(status, title, artist).forEach { it.addTextChangedListener(watcher) }
+            fake.delayState = true
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+            assertEquals(2, fake.requests.count { it.second == "state" })
+            assertTrue(requireViewById<View>(R.id.media_pc_play).isEnabled)
+            assertTrue(requireViewById<View>(R.id.media_pc_previous).isEnabled)
+            assertTrue(requireViewById<View>(R.id.media_pc_next).isEnabled)
+            assertEquals(stableStatus, status.text.toString())
+            assertEquals(0, redraws)
+            requireNotNull(fake.stateCallback)(MediaPcReply("ok", state = fake.sample))
+            assertEquals(0, redraws) // routine unchanged response must not rewrite text
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+            assertEquals(3, fake.requests.count { it.second == "state" })
+            click(R.id.media_pc_next)
+            requireViewById<View>(R.id.media_pc_next).performClick()
+            requireViewById<View>(R.id.media_pc_previous).performClick()
+            assertEquals(3, fake.requests.count { it.second == "state" })
+            assertEquals(0, fake.requests.count { it.second == "command" })
+            requireNotNull(fake.stateCallback)(MediaPcReply("ok", state = fake.sample))
+            assertEquals(1, fake.requests.count { it.second == "command" })
+            assertEquals("next", JSONObject(fake.requested!!.bytes.decodeToString()).getJSONObject("command").getString("action"))
+        }
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun pendingIntentCannotCrossRevisionCapabilitySessionPcOrPlayingChange() {
+        val original = readyState()
+        val changed = listOf(original.copy(revision = "10"), original.copy(next = false),
+            original.copy(sessionId = a), original.copy(instanceId = b), original.copy(pcId = b),
+            original.copy(playing = true))
+        for (value in changed) {
+            val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+            val fake = FakeLink(original)
+            var clock = 1000L
+            with(controller.get()) {
+                mediaPc = MediaPcScreen(this, fake, now = { clock }, interactive = { true })
+                enableMedia()
+                click(R.id.media_pc)
+                fake.delayState = true
+                clock = 4000
+                click(R.id.media_pc_next)
+                assertEquals(2, fake.requests.count { it.second == "state" })
+                requireNotNull(fake.stateCallback)(MediaPcReply("ok", state = value))
+                assertEquals("must not send command on changed state: $value", 0,
+                    fake.requests.count { it.second == "command" })
+                watchBack()
+            }
+            controller.pause().stop().destroy()
+            cleanup()
+        }
+    }
+
+    @Test fun sleepWakeAndCloseCancelPendingIntentWithoutDiscoveryOrReplay() {
+        val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+        val fake = FakeLink(readyState())
+        var awake = true
+        var clock = 1000L
+        with(controller.get()) {
+            mediaPc = MediaPcScreen(this, fake, now = { clock }, interactive = { awake })
+            enableMedia()
+            click(R.id.media_pc)
+            val initialLookups = fake.phoneLookups
+            val initialLists = fake.requests.count { it.second == "list" }
+            fake.delayState = true
+            clock = 4000
+            click(R.id.media_pc_next)
+            val oldReply = requireNotNull(fake.stateCallback)
+            val oldGate = requireNotNull(fake.stateGate)
+            val beforeSleep = fake.requests.size
+            awake = false
+            mediaPc.powerChanged()
+            assertFalse(oldGate())
+            oldReply(MediaPcReply("ok", state = fake.sample))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+            assertEquals(beforeSleep, fake.requests.size)
+            assertEquals(0, fake.requests.count { it.second == "command" })
+            awake = true
+            mediaPc.powerChanged()
+            assertEquals(beforeSleep + 1, fake.requests.size)
+            assertEquals("state", fake.requests.last().second)
+            assertEquals(initialLookups, fake.phoneLookups)
+            assertEquals(initialLists, fake.requests.count { it.second == "list" })
+            requireNotNull(fake.stateCallback)(MediaPcReply("ok", state = fake.sample))
+            assertEquals(0, fake.requests.count { it.second == "command" })
+            clock = 7000
+            click(R.id.media_pc_next)
+            val beforeClose = fake.requests.size
+            val closeReply = requireNotNull(fake.stateCallback)
+            val closeGate = requireNotNull(fake.stateGate)
+            watchBack()
+            assertFalse(closeGate())
+            closeReply(MediaPcReply("ok", state = fake.sample))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+            assertEquals(beforeClose, fake.requests.size)
+            assertEquals(0, fake.requests.count { it.second == "command" })
+        }
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun expiredIntentTimeoutIgnoresLateRefreshAndNeverRetriesMutation() {
+        val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+        val fake = FakeLink(readyState())
+        with(controller.get()) {
+            mediaPc = MediaPcScreen(this, fake, now = SystemClock::elapsedRealtime, interactive = { true })
+            enableMedia()
+            click(R.id.media_pc)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2200))
+            fake.delayState = true
+            click(R.id.media_pc_next)
+            assertEquals(2, fake.requests.count { it.second == "state" })
+            val delayed = requireNotNull(fake.stateCallback)
+            val oldGate = requireNotNull(fake.stateGate)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(3100))
+            assertFalse(oldGate())
+            delayed(MediaPcReply("ok", state = fake.sample))
+            assertEquals(0, fake.requests.count { it.second == "command" })
+        }
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun oneMinuteQuietPollCountUsesThirteenReadsInsteadOfTwentySix() {
+        fun count(interval: Long): Int {
+            val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+            val fake = FakeLink(readyState())
+            with(controller.get()) {
+                mediaPc = MediaPcScreen(this, fake, now = SystemClock::elapsedRealtime,
+                    interactive = { true }, pollIntervalMs = interval)
+                enableMedia()
+                click(R.id.media_pc)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(60))
+                assertEquals(0, fake.requests.count { it.second == "command" })
+                watchBack()
+            }
+            controller.pause().stop().destroy()
+            cleanup()
+            return fake.requests.count { it.second == "state" }
+        }
+        assertEquals(26, count(2400))
+        assertEquals(13, count(5000))
+    }
+
+    @Test fun offlineReadStopsPollingAndExplicitRetryRestarts() {
+        val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+        val fake = FakeLink(readyState())
+        with(controller.get()) {
+            mediaPc = MediaPcScreen(this, fake, now = SystemClock::elapsedRealtime, interactive = { true })
+            enableMedia()
+            click(R.id.media_pc)
+            fake.delayState = true
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+            requireNotNull(fake.stateCallback)(MediaPcReply("offline"))
             assertFalse(requireViewById<View>(R.id.media_pc_next).isEnabled)
+            assertEquals(getString(R.string.media_pc_offline), requireViewById<TextView>(R.id.media_pc_status).text)
+            val count = fake.requests.size
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+            assertEquals(count, fake.requests.size)
+            fake.delayState = false
+            click(R.id.media_pc_retry)
+            assertTrue(requireViewById<View>(R.id.media_pc_next).isEnabled)
+        }
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun lostFocusCancelsReadThenExactlyOneStateOnReturn() {
+        val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+        val fake = FakeLink(readyState())
+        with(controller.get()) {
+            mediaPc = MediaPcScreen(this, fake, now = SystemClock::elapsedRealtime, interactive = { true })
+            enableMedia()
+            click(R.id.media_pc)
+            val count = fake.requests.size
+            controller.windowFocusChanged(false)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+            assertEquals(count, fake.requests.size)
+            controller.windowFocusChanged(true)
+            controller.windowFocusChanged(true)
+            assertEquals(count + 1, fake.requests.size)
+            assertEquals("state", fake.requests.last().second)
         }
         controller.pause().stop().destroy()
     }

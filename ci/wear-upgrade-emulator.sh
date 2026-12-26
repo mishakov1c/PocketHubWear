@@ -86,6 +86,22 @@ git -C "$latest" checkout --detach FETCH_HEAD
 test "$(git -C "$latest" rev-parse HEAD)" = "$latest_sha"
 (cd "$latest"; python3 "$WORKFLOW_DIR/wear-upgrade-fixtures.py" "$lab/latest")
 (cd "$lab/latest"; build "$lab/stable-100.apk")
+bridge="$RUNNER_TEMP/pockethubwear-stable-101-source"
+bridge_sha="b30d5285925d00831c2382b61431da2b9e5055a6"
+git init -q "$bridge"
+git -C "$bridge" fetch --depth 1 https://github.com/mishakov1c/PocketHubWear.git "$bridge_sha"
+git -C "$bridge" checkout --detach FETCH_HEAD
+test "$(git -C "$bridge" rev-parse HEAD)" = "$bridge_sha"
+(cd "$bridge"; python3 "$WORKFLOW_DIR/wear-upgrade-fixtures.py" "$lab/bridge")
+(cd "$lab/bridge"; build "$lab/stable-101.apk")
+prevbeta="$RUNNER_TEMP/pockethubwear-beta2-source"
+prevbeta_sha="8d5307b00b0c00eb974e27d4f254922f4cb73c24"
+git init -q "$prevbeta"
+git -C "$prevbeta" fetch --depth 1 https://github.com/mishakov1c/PocketHubWear.git "$prevbeta_sha"
+git -C "$prevbeta" checkout --detach FETCH_HEAD
+test "$(git -C "$prevbeta" rev-parse HEAD)" = "$prevbeta_sha"
+(cd "$prevbeta"; python3 "$WORKFLOW_DIR/wear-upgrade-fixtures.py" "$lab/prevbeta")
+(cd "$lab/prevbeta"; build "$lab/beta2.apk")
 build "$lab/next.apk"
 
 a() { adb -s "$serial" "$@"; }
@@ -140,14 +156,14 @@ trace_check() {
 old_trace="$(trace_check seed)"
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=22([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=23([^0-9]|$)'
 new_trace="$(trace_check verify)"
 test "$old_trace" = "$new_trace"
 echo "Stable 0.1.0 capture stopped, legacy and workout reports preserved byte-for-byte: $new_trace"
-verify verify 22
-verify clear 22
-verify verify-empty 22
-echo "PASS direct stable 0.1.0 (15) -> 1.1.0-beta.2 (22)"
+verify verify 23
+verify clear 23
+verify verify-empty 23
+echo "PASS direct stable 0.1.0 (15) -> 1.1.0-beta.3 (23)"
 # Independent beta path: only the disposable lab package is cleared between cases.
 # Never uninstall or clear across the signed in-place upgrade itself.
 a uninstall "$app"
@@ -157,13 +173,13 @@ verify verify 18
 verify modules-seed 18
 beta_trace="$(trace_check seed)"
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=22([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=23([^0-9]|$)'
 test "$beta_trace" = "$(trace_check verify)"
-verify verify 22
-verify modules-verify 22
-verify clear 22
-verify verify-empty 22
-echo "PASS accepted beta 0.2.0-beta.3 (18) -> 1.1.0-beta.2 (22): wallet, module configuration, trace preserved"
+verify verify 23
+verify modules-verify 23
+verify clear 23
+verify verify-empty 23
+echo "PASS accepted beta 0.2.0-beta.3 (18) -> 1.1.0-beta.3 (23): wallet, module configuration, trace preserved"
 # Independent exact stable 1.0.0 (19) upgrade. Uninstall only BETWEEN lab paths.
 a uninstall "$app"
 a install "$lab/stable-100.apk"
@@ -172,15 +188,48 @@ verify verify 19
 verify modules-seed 19
 stable_trace="$(trace_check seed)"
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=22([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=23([^0-9]|$)'
 test "$stable_trace" = "$(trace_check verify)"
-verify verify 22
-verify modules-verify 22
-verify clear 22
-verify verify-empty 22
-echo "PASS published stable 1.0.0 (19) -> 1.1.0-beta.2 (22): wallet, legacy preferences, trace preserved"
+verify verify 23
+verify modules-verify 23
+verify clear 23
+verify verify-empty 23
+echo "PASS published stable 1.0.0 (19) -> 1.1.0-beta.3 (23): wallet, legacy preferences, trace preserved"
+# Exact public predecessor paths with local opt-in and selected media PC.
+a uninstall "$app"
+a install "$lab/stable-101.apk"
+verify seed 21
+verify modules-seed 21
+verify channel-seed-on 21
+bridge_trace="$(trace_check seed)"
+a install -r "$lab/next.apk"
+a shell dumpsys package "$app" | grep -E 'versionCode=23([^0-9]|$)'
+test "$bridge_trace" = "$(trace_check verify)"
+verify verify 23
+verify modules-verify 23
+verify channel-verify-on 23
+echo "PASS actual stable 1.0.1 (21) -> 1.1.0-beta.3 (23): wallet, trace and explicit opt-in retained"
+a uninstall "$app"
+a install "$lab/beta2.apk"
+verify seed 22
+verify modules-seed 22
+verify channel-seed-off 22
+verify media-choice-seed 22
+beta2_trace="$(trace_check seed)"
+a install -r "$lab/next.apk"
+a shell dumpsys package "$app" | grep -E 'versionCode=23([^0-9]|$)'
+test "$beta2_trace" = "$(trace_check verify)"
+verify verify 23
+verify modules-verify 23
+verify channel-verify-off 23
+verify media-choice-verify 23
+verify clear 23
+verify verify-empty 23
+echo "PASS actual beta.2 (22) -> beta.3 (23): wallet, trace, chosen PC and explicit opt-out retained"
+verify channel-reset 23
+verify media-choice-clear 23
 # Restore all module preferences for the existing round-display UI acceptance.
-verify modules-restore 22
+verify modules-restore 23
 zxing="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.4" -name 'core-3.5.4.jar' -type f -print -quit)"
 test -r "$zxing"
 python3 "$WORKFLOW_DIR/verify-wear-qr.py" "$serial" "$app" "$lab" "$zxing"

@@ -123,7 +123,7 @@ class WearActivity : Activity() {
         ambient.moveTo(Lifecycle.State.RESUMED)
         wallet.onResume()
         about.onResume()
-        mediaPc.resumeScreen()
+        if (hasWindowFocus()) mediaPc.resumeScreen()
         previous.clear()
         render()
     }
