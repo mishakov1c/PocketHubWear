@@ -1,0 +1,104 @@
+name: PW010 public PocketHubWear beta actual updater
+on:
+  push:
+    branches: [verify/pw010-public-beta-updater]
+    paths: ['.github/workflows/wear-pw010-public-beta-updater.yml', 'ci/verify-public-wear-pw010.py']
+permissions:
+  contents: read
+jobs:
+  actual-updater:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - previous: 0.2.0-beta.3
+            code: 18
+            digest: 6631bf99135ce06f7c98f90a2aa4524bdf447d0a14df1a7448d6692a44c38ab9
+            mode: update
+          - previous: 1.0.0
+            code: 19
+            digest: 0dd36d9581787bf299de25183db16ff6735e56ca39e09f28d54949dbecb96c32
+            mode: current
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify public channels, official APK and actual updater on Wear OS
+        env:
+          PREVIOUS: ${{ matrix.previous }}
+          PREVIOUS_CODE: ${{ matrix.code }}
+          PREVIOUS_DIGEST: ${{ matrix.digest }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wearpw010-update-avds"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/wearpw010-update-android"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          previous="$RUNNER_TEMP/watch-prev.apk"
+          next="$RUNNER_TEMP/watch-next.apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          package=dev.mishakov.pockethub.release
+          serial=emulator-5556
+          cert=90ee2c4320c87d5bcd2c7f0bb13bd6e6f7fd4c7f474abb5997815d5cbc55c17b
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 4 --retry-all-errors \
+            -o "$previous" "https://github.com/mishakov1c/PocketHubWear/releases/download/v$PREVIOUS/PocketHubWear-$PREVIOUS.apk"
+          echo "$PREVIOUS_DIGEST  $previous" | sha256sum --check
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 4 --retry-all-errors \
+            -o "$next" https://github.com/mishakov1c/PocketHubWear/releases/download/v1.1.0-beta.1/PocketHubWear-1.1.0-beta.1.apk
+          echo "fcd9a6889f052679483bf7812eb330fe69729db086e817127f0908f12ad3d949  $next" | sha256sum --check
+          certificate() { "$tools/apksigner" verify --print-certs "$1" | awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print $NF }'; }
+          test "$(certificate "$previous")" = "$cert"
+          test "$(certificate "$next")" = "$cert"
+          test "$(stat -c %s "$next")" = 8411698
+          "$tools/aapt" dump badging "$next" | grep -F "package: name='dev.mishakov.pockethub.release' versionCode='20' versionName='1.1.0-beta.1'"
+          for ch in stable beta; do
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 4 \
+              -o "$RUNNER_TEMP/$ch.json" "https://raw.githubusercontent.com/mishakov1c/PocketHubWear/update-feed/$ch.json"
+            jq -e --arg ch "$ch" '.schema==1 and .channel==$ch and ([.releases[]|select(.tag_name=="v1.0.0" and .draft==false and .prerelease==false and .assets[0].digest=="sha256:0dd36d9581787bf299de25183db16ff6735e56ca39e09f28d54949dbecb96c32" and .assets[0].size==8350033)]|length==1)' "$RUNNER_TEMP/$ch.json"
+          done
+          jq -e '([.releases[] | select(.tag_name=="v1.1.0-beta.1")]|length)==0' "$RUNNER_TEMP/stable.json"
+          jq -e '([.releases[] | select(.tag_name=="v1.1.0-beta.1" and .draft==false and .prerelease==true and .assets[0].digest=="sha256:fcd9a6889f052679483bf7812eb330fe69729db086e817127f0908f12ad3d949" and .assets[0].size==8411698)]|length)==1' "$RUNNER_TEMP/beta.json"
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          image='system-images;android-36;android-wear-signed;x86_64'
+          sdkmanager "emulator" "platform-tools" "$image"
+          echo no | avdmanager create avd -n phw_public_update -k "$image" -d wearos_large_round
+          adb start-server
+          emulator -avd phw_public_update -port 5556 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/wearpw010-boot.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true; adb kill-server >/dev/null 2>&1 || true' EXIT
+          a() { adb -s "$serial" "$@"; }
+          timeout 210 adb -s "$serial" wait-for-device
+          for attempt in $(seq 1 90); do
+            [[ "$(a shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            sleep 2
+          done
+          test "$(a shell getprop sys.boot_completed | tr -d '\r')" = 1
+          test "$(a shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(a shell getprop ro.build.version.sdk | tr -d '\r')" = 36
+          a shell pm list features | tr -d '\r' | grep -Fx 'feature:android.hardware.type.watch'
+          test "$(adb devices | awk '$2 == "device" { print $1 }')" = "$serial"
+          if a shell pm path "$package" | grep -q '^package:'; then exit 1; fi
+          a install "$previous"
+          a shell settings put system screen_off_timeout 300000
+          state() {
+            a shell dumpsys package "$package" | tr -d '\r' > "$RUNNER_TEMP/wear-state-$1"
+            grep -E "versionCode=$1([^0-9]|$)" "$RUNNER_TEMP/wear-state-$1"
+            grep -E '^[[:space:]]*(userId|appId|firstInstallTime|dataDir)=' "$RUNNER_TEMP/wear-state-$1" > "$RUNNER_TEMP/wear-in-place-$1"
+            grep -q 'firstInstallTime=' "$RUNNER_TEMP/wear-in-place-$1"
+            grep -qE '(userId|appId)=' "$RUNNER_TEMP/wear-in-place-$1"
+            grep -q 'dataDir=' "$RUNNER_TEMP/wear-in-place-$1"
+          }
+          state "$PREVIOUS_CODE"
+          cp "$RUNNER_TEMP/wear-in-place-$PREVIOUS_CODE" "$RUNNER_TEMP/before"
+          python3 ci/verify-public-wear-pw010.py
+          expected=20
+          if [[ "$MODE" == current ]]; then expected=19; fi
+          state "$expected"
+          cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/wear-in-place-$expected"
+          echo "PASS: public update verification ($PREVIOUS, $MODE); original UID, install time and data directory retained."
