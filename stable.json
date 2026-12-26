@@ -4,6 +4,23 @@
     {
       "assets": [
         {
+          "name": "PocketHubWear-1.0.1.apk",
+          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v1.0.1/PocketHubWear-1.0.1.apk",
+          "content_type": "application/vnd.android.package-archive",
+          "digest": "sha256:ac87fc1923656bfed1118898b3eae23f960a5a8c11d10ae7258f0ed9d044e2d2",
+          "size": 8354129,
+          "state": "uploaded"
+        }
+      ],
+      "body": "## Русский\r\n- Минимальное обновление 1.0.0: другие функции без изменений.\r\n- Настройки → Обновления: переключатель «Получать бета-версии». Включите его и нажмите «Проверить обновления». Явный выбор сохраняется, более старые версии не предлагаются.\r\n- Обновляйте поверх приложения, без удаления.\r\n\r\n## English\r\n- Minimal update to 1.0.0: no other feature changes.\r\n- Settings → Updates: opt in to beta versions, then check for updates. The choice persists; older versions are not offered.\r\n- Update in place without uninstalling.\r\n\r\nSHA-256: ac87fc1923656bfed1118898b3eae23f960a5a8c11d10ae7258f0ed9d044e2d2\r\n",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2026-12-26T07:55:36Z",
+      "tag_name": "v1.0.1"
+    },
+    {
+      "assets": [
+        {
           "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v1.0.0/PocketHubWear-1.0.0.apk",
           "content_type": "application/vnd.android.package-archive",
           "digest": "sha256:0dd36d9581787bf299de25183db16ff6735e56ca39e09f28d54949dbecb96c32",
