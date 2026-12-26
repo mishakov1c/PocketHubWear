@@ -31,7 +31,29 @@ def start():
     a("shell","am","start","-W","-n",pkg+"/dev.mishakov.pockethub.wear.WearActivity")
     time.sleep(3)
 def open_updates():
-    start()
+    # The signed Wear image can display Setup/launcher over an early start.
+    # Repeat actual Activity launch until the application window is visible.
+    time.sleep(15)
+    opened=False
+    for attempt in range(10):
+        a("shell","input","keyevent","KEYCODE_WAKEUP")
+        a("shell","wm","dismiss-keyguard")
+        print(a("shell","am","start","-W","-n",pkg+"/dev.mishakov.pockethub.wear.WearActivity"))
+        time.sleep(3)
+        try:
+            nodes=page()
+            print("Home attempt",attempt,[(text(n),rid(n),n.get("package")) for n in nodes if text(n) or rid(n)])
+            if any(rid(n) in {"about","watch_settings"} for n in nodes):
+                opened=True
+                break
+            # Initial notification permission is not the installer permission.
+            if any("permission_allow_button" in rid(n) for n in nodes):
+                tap(lambda n: "permission_allow_button" in rid(n),attempts=1)
+            if any(rid(n)=="update_check" for n in nodes):
+                return tap(lambda n: rid(n)=="update_check")
+        except (subprocess.SubprocessError,ET.ParseError): pass
+        time.sleep(3)
+    assert opened, "App launcher did not expose Settings/About"
     if not tap(lambda n: rid(n)=="about",attempts=1):
         assert tap(lambda n: rid(n)=="watch_settings",scroll=True), "Settings absent"
         assert tap(lambda n: rid(n)=="about",scroll=True), "Updates absent"

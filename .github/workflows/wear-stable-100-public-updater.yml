@@ -2,7 +2,7 @@ name: Verify published PocketHubWear 1.0.0 update
 on:
   push:
     branches: [verify/wear-stable-100-update]
-    paths: ['.github/workflows/wear-stable-100-public-updater.yml']
+    paths: ['.github/workflows/wear-stable-100-public-updater.yml', 'ci/verify-public-wear-update-100.py']
 permissions:
   contents: read
 jobs:
