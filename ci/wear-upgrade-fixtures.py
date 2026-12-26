@@ -92,6 +92,17 @@ fixture = '''
                 val phone = "EMULATOR-WEAR-FIXTURE"
                 val seed = """{"schemaVersion":1,"revision":3,"cards":[{"id":"00000000-0000-4000-8000-000000000001","name":"Synthetic Watch Fixture","format":"CODE128","payload":"001234567890"}]}"""
                 val clear = """{"schemaVersion":1,"revision":7,"cards":[]}"""
+                if (action.startsWith("modules-")) {
+                    val prefs = getSharedPreferences("watch_modules", android.content.Context.MODE_PRIVATE)
+                    when (action) {
+                        "modules-seed" -> check(prefs.edit().putInt("visible", 5).commit())
+                        "modules-verify" -> check(prefs.getInt("visible", -1) == 5)
+                        "modules-restore" -> check(prefs.edit().putInt("visible", 7).commit())
+                        else -> error("not a synthetic module operation")
+                    }
+                    android.util.Log.i("PHWEmulatorFixture", "PASS code=" + code + " action=" + action)
+                    return@Thread
+                }
                 val value = when (action) {
                     "seed" -> requireNotNull(file.replace(phone, file.restore(), seed.encodeToByteArray()))
                     "clear" -> requireNotNull(file.replace(phone, file.restore(), clear.encodeToByteArray()))

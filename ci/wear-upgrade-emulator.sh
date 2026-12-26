@@ -70,6 +70,14 @@ git -C "$old" checkout --detach FETCH_HEAD
 test "$(git -C "$old" rev-parse HEAD)" = "$stable"
 (cd "$old"; python3 "$WORKFLOW_DIR/wear-upgrade-fixtures.py" "$lab/previous")
 (cd "$lab/previous"; build "$lab/first.apk")
+beta="$RUNNER_TEMP/pockethubwear-accepted-beta-source"
+accepted="8edd47e5c445a2ecff44b05885c86d584c29af43"
+git init -q "$beta"
+git -C "$beta" fetch --depth 1 https://github.com/mishakov1c/PocketHubWear.git "$accepted"
+git -C "$beta" checkout --detach FETCH_HEAD
+test "$(git -C "$beta" rev-parse HEAD)" = "$accepted"
+(cd "$beta"; python3 "$WORKFLOW_DIR/wear-upgrade-fixtures.py" "$lab/beta")
+(cd "$lab/beta"; build "$lab/beta.apk")
 build "$lab/next.apk"
 
 a() { adb -s "$serial" "$@"; }
@@ -124,13 +132,32 @@ trace_check() {
 old_trace="$(trace_check seed)"
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=18([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=19([^0-9]|$)'
 new_trace="$(trace_check verify)"
 test "$old_trace" = "$new_trace"
 echo "Stable 0.1.0 capture stopped, legacy and workout reports preserved byte-for-byte: $new_trace"
+verify verify 19
+verify clear 19
+verify verify-empty 19
+echo "PASS direct stable 0.1.0 (15) -> 1.0.0 (19)"
+# Independent beta path: only the disposable lab package is cleared between cases.
+# Never uninstall or clear across the signed in-place upgrade itself.
+a uninstall "$app"
+a install "$lab/beta.apk"
+verify seed 18
 verify verify 18
-verify clear 18
-verify verify-empty 18
+verify modules-seed 18
+beta_trace="$(trace_check seed)"
+a install -r "$lab/next.apk"
+a shell dumpsys package "$app" | grep -E 'versionCode=19([^0-9]|$)'
+test "$beta_trace" = "$(trace_check verify)"
+verify verify 19
+verify modules-verify 19
+verify clear 19
+verify verify-empty 19
+echo "PASS accepted beta 0.2.0-beta.3 (18) -> 1.0.0 (19): wallet, module configuration, trace preserved"
+# Restore all module preferences for the existing round-display UI acceptance.
+verify modules-restore 19
 zxing="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.4" -name 'core-3.5.4.jar' -type f -print -quit)"
 test -r "$zxing"
 python3 "$WORKFLOW_DIR/verify-wear-qr.py" "$serial" "$app" "$lab" "$zxing"

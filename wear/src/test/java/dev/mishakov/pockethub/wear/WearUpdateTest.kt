@@ -139,6 +139,28 @@ class WearUpdateTest {
         assertFalse(SystemWearInstaller.isNewOfficialWearArchive(apk(previous, 17L), apk(beta, 17L), beta))
     }
 
+    @Test fun acceptedModuleBetaAndOldStableAreOfferedStable100() {
+        val stable = "1.0.0"
+        val beta = "0.2.0-beta.3"
+        val requests = mutableListOf<String>()
+        val source = GitHubWearUpdates(nanoTime = { 0L }) { url ->
+            assertEquals("raw.githubusercontent.com", url.host)
+            val channel = url.path.substringAfterLast('/').removeSuffix(".json")
+            assertTrue(url.path.endsWith("/update-feed/$channel.json"))
+            requests += channel
+            val manifest = JSONObject().put("schema", 1).put("channel", channel)
+                .put("releases", JSONArray().put(row(stable)))
+            Response(url, manifest.toString().encodeToByteArray())
+        }
+        assertEquals(stable, source.check(version(beta), ru)?.name)
+        assertEquals(stable, source.check(version("0.1.0"), ru)?.name)
+        assertNull(source.check(version(stable), ru))
+        assertEquals(listOf("beta", "stable", "stable"), requests)
+        assertTrue(SystemWearInstaller.isNewOfficialWearArchive(apk(beta, 18L), apk(stable, 19L), stable))
+        assertTrue(SystemWearInstaller.isNewOfficialWearArchive(apk("0.1.0", 15L), apk(stable, 19L), stable))
+        assertFalse(SystemWearInstaller.isNewOfficialWearArchive(apk(beta, 18L), apk(stable, 18L), stable))
+    }
+
     @Test fun rejectsUnexpectedAssetNameUrlSizeAndDuplicateMetadata() {
         val bad = listOf(
             row("0.1.1-beta.1", asset = "PocketHub-0.1.1-beta.1.apk"),
