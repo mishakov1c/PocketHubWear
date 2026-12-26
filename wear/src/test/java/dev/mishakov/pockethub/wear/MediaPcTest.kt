@@ -45,6 +45,9 @@ class MediaPcTest {
     private class FakeLink(val sample: MediaPcState, var nodes: List<MediaPcPhone> = listOf(MediaPcPhone("phone-a", "Телефон"))) : MediaPcLink {
         val requests = mutableListOf<Pair<String, String>>()
         var commandCallback: ((MediaPcReply?) -> Unit)? = null
+        var commandGate: (() -> Boolean)? = null
+        var delayState = false
+        var stateCallback: ((MediaPcReply?) -> Unit)? = null
         var requested: MediaPcRequest? = null
         override fun phones(done: (List<MediaPcPhone>?) -> Unit) { done(nodes) }
         override fun request(phone: String, request: MediaPcRequest, active: () -> Boolean, done: (MediaPcReply?) -> Unit) {
@@ -52,8 +55,8 @@ class MediaPcTest {
             requests += phone to request.operation
             when (request.operation) {
                 "list" -> done(MediaPcReply("ok", listOf(MediaPcDevice(sample.pcId, sample.pcName))))
-                "state" -> done(MediaPcReply("ok", state = sample))
-                "command" -> { requested = request; commandCallback = done }
+                "state" -> if (delayState) stateCallback = done else done(MediaPcReply("ok", state = sample))
+                "command" -> { requested = request; commandCallback = done; commandGate = active }
             }
         }
     }
@@ -124,8 +127,12 @@ class MediaPcTest {
         click(R.id.modules)
         val media = requireViewById<Switch>(R.id.module_media_pc)
         assertFalse(media.isChecked)
-        assertTrue(media.performClick())
+        // Android CompoundButton toggles OnCheckedChangeListener even when
+        // performClick() reports false because there is no OnClickListener.
+        assertTrue(media.isEnabled && media.isShown)
+        media.performClick()
         assertTrue(media.isChecked)
+        assertEquals(15, getSharedPreferences(WatchModules.FILE, Context.MODE_PRIVATE).getInt(WatchModules.KEY, 0))
         watchBack()
         watchBack()
         assertTrue(requireViewById<View>(R.id.media_pc).isShown)
@@ -150,6 +157,7 @@ class MediaPcTest {
             click(R.id.media_pc_next)
             val requests = fake.requests.size
             watchBack()
+            assertFalse(requireNotNull(fake.commandGate).invoke())
             fake.commandCallback?.invoke(MediaPcReply("ok", state = fake.sample, result = "accepted"))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(8))
             assertEquals(requests, fake.requests.size)
@@ -157,6 +165,27 @@ class MediaPcTest {
             assertTrue(requireViewById<View>(R.id.media_pc).isShown)
         }
         activity.pause().stop().destroy()
+    }
+
+    @Test fun stateTokenLeaseStartsBeforeRelayRoundTripAndNeverQueuesAStaleAction() {
+        val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+        val fake = FakeLink(MediaPcState(a, "Ноутбук", instance, true, b, "9", token, false,
+            "Тест", "", "", true, true, true, "ready")).apply { delayState = true }
+        var clock = 1000L
+        with(controller.get()) {
+            mediaPc = MediaPcScreen(this, fake, now = { clock }, interactive = { true })
+            enableMedia()
+            click(R.id.media_pc)
+            clock = 3900 // 2.9 seconds spent in the relay.
+            requireNotNull(fake.stateCallback).invoke(MediaPcReply("ok", state = fake.sample))
+            assertTrue(requireViewById<View>(R.id.media_pc_next).isEnabled)
+            clock = 6200 // lease older than 5s from request, but not from response.
+            click(R.id.media_pc_next)
+            assertEquals(0, fake.requests.count { it.second == "command" })
+            assertEquals(2, fake.requests.count { it.second == "state" })
+            assertFalse(requireViewById<View>(R.id.media_pc_next).isEnabled)
+        }
+        controller.pause().stop().destroy()
     }
 
     @Test fun unknownOutcomeNeverResendsAndMissingSelectedPhoneNeverSwitches() {
