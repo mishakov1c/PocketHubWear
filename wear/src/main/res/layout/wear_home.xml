@@ -44,6 +44,14 @@
             android:text="@string/wallet" />
 
         <Button
+            android:id="@+id/media_pc"
+            style="@style/ModuleButton"
+            android:drawableStart="@drawable/module_media_pc"
+            android:drawableEnd="@drawable/module_arrow"
+            android:text="@string/media_pc"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/watch_settings"
             style="@style/ModuleButton"
             android:maxLines="1"

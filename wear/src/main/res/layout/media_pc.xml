@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="@drawable/wear_ring"
+    android:clipToPadding="false"
+    android:scrollbarStyle="insideOverlay">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:orientation="vertical" android:paddingVertical="10dp">
+        <LinearLayout android:id="@+id/media_pc_details" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical">
+            <TextView android:id="@+id/media_pc_name" android:layout_width="124dp"
+                android:layout_height="wrap_content" android:gravity="center" android:textSize="14sp"
+                android:textColor="@color/accent" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"/>
+            <TextView android:id="@+id/media_pc_status" android:layout_width="124dp"
+                android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp"
+                android:textColor="@color/neutral" android:includeFontPadding="false" android:layout_marginTop="2dp"/>
+            <TextView android:id="@+id/media_pc_title" android:layout_width="124dp"
+                android:layout_height="wrap_content" android:gravity="center" android:textSize="16sp"
+                android:textColor="@android:color/white" android:maxLines="2" android:ellipsize="end"
+                android:includeFontPadding="false" android:layout_marginTop="5dp"/>
+            <TextView android:id="@+id/media_pc_artist" android:layout_width="124dp"
+                android:layout_height="wrap_content" android:gravity="center" android:textSize="13sp"
+                android:textColor="@color/neutral" android:maxLines="1" android:ellipsize="end"
+                android:includeFontPadding="false" android:layout_marginTop="2dp"/>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="48dp"
+                android:orientation="horizontal" android:gravity="center" android:layout_marginTop="2dp">
+                <ImageButton android:id="@+id/media_pc_previous" style="@style/TimerButton"
+                    android:src="@drawable/media_previous" android:contentDescription="@string/media_pc_previous"/>
+                <ImageButton android:id="@+id/media_pc_play" style="@style/TimerButton"
+                    android:backgroundTint="@color/pomodoro" android:src="@drawable/play"
+                    android:contentDescription="@string/media_pc_play"/>
+                <ImageButton android:id="@+id/media_pc_next" style="@style/TimerButton"
+                    android:src="@drawable/media_next" android:contentDescription="@string/media_pc_next"/>
+            </LinearLayout>
+            <Button android:id="@+id/media_pc_retry" style="@style/MenuButton"
+                android:text="@string/media_pc_retry" android:visibility="gone"/>
+            <Button android:id="@+id/media_pc_devices" style="@style/MenuButton"
+                android:layout_marginTop="0dp" android:text="@string/media_pc_devices"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/media_pc_choices" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical"
+            android:visibility="gone"/>
+    </LinearLayout>
+</ScrollView>

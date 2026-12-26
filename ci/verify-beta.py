@@ -14,7 +14,7 @@ REQUIRED = {
     "WalletSymbolTest", "WearActivityTest", "WalletReceiverTest",
     "TabataVoiceTest", "TimerAudioDiagnosticTest", "WorkoutTimerDiagnosticsTest",
     "CuePlanTest", "TimerServiceTest", "TimerPresenceTest",
-    "WalletReplicaTest", "WearUpdateTest", "AboutWatchTest", "WatchModulesTest", "TimerWakeTest", "TimerResetTest", "CustomTimerTest", "CustomTimerUiTest",
+    "WalletReplicaTest", "WearUpdateTest", "AboutWatchTest", "WatchModulesTest", "MediaPcTest", "TimerWakeTest", "TimerResetTest", "CustomTimerTest", "CustomTimerUiTest",
 }
 
 
@@ -38,7 +38,7 @@ def verify_tests(variant):
 def verify_apk(variant):
     debug = variant == "debug"
     app = "dev.mishakov.pockethub.release" + (".dev" if debug else "")
-    version = "1.0.0" + ("-dev" if debug else "")
+    version = "1.1.0-beta.1" + ("-dev" if debug else "")
     apk = ROOT / "outputs/apk" / variant / f"wear-{variant}-unsigned.apk"
     subprocess.run([TOOLS / "zipalign", "-c", "-P", "16", "4", apk], check=True)
     signature = subprocess.run([TOOLS / "apksigner", "verify", apk], capture_output=True, text=True)
@@ -49,7 +49,7 @@ def verify_apk(variant):
     )
     require(f'package="{app}"' in manifest, f"{variant}: package")
     for key, value in {
-        "versionCode": "19", "versionName": f'"{version}"', "minSdkVersion": "30",
+        "versionCode": "20", "versionName": f'"{version}"', "minSdkVersion": "30",
         "targetSdkVersion": "36", "allowBackup": "false", "fullBackupContent": "false",
         "usesCleartextTraffic": "false",
     }.items():
@@ -85,6 +85,7 @@ def verify_apk(variant):
         for part in archive.namelist():
             if part.endswith(".dex"):
                 payload = archive.read(part)
+                require(b"PHWMediaLabFixture" not in payload, f"{variant}: synthetic media fixture in APK")
                 require(b"phwSyntheticTraceViewer" not in payload, f"{variant}: test viewer hook in APK")
     receivers = [s for s in sections if s.startswith("receiver ")]
     require(len(receivers) == 1 and '="dev.mishakov.pockethub.wear.TimerWakeReceiver"' in receivers[0]

@@ -1,0 +1,147 @@
+package dev.mishakov.pockethub.wear
+
+import android.content.Context
+import android.os.Looper
+import android.view.View
+import android.widget.Switch
+import android.widget.TextView
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30, 36], qualifiers = "ru-rRU-sw192dp-w192dp-h192dp-round-watch-xhdpi")
+@LooperMode(LooperMode.Mode.PAUSED)
+class MediaPcTest {
+    private val a = "11111111-1111-4111-8111-111111111111"
+    private val b = "22222222-2222-4222-8222-222222222222"
+    private val instance = "33333333-3333-4333-8333-333333333333"
+    private val token = "a".repeat(43)
+    // Construct exact wire independently from parser.
+    private fun wireState(playing: Boolean = false) = JSONObject().put("pcId", a).put("pcName", "Ноутбук")
+        .put("instanceId", instance).put("available", true).put("sessionId", b).put("revision", "9")
+        .put("stateToken", token).put("playing", playing).put("title", "Тестовая песня").put("artist", "Исполнитель")
+        .put("capabilities", JSONObject().put("playPause", true).put("previous", true).put("next", true)).put("status", "ready")
+    private val prefs get() = RuntimeEnvironment.getApplication().getSharedPreferences(MediaPcScreen.FILE, Context.MODE_PRIVATE)
+    @Before fun setup() {
+        enableWatchBack()
+        cleanup()
+    }
+    @After fun cleanup() {
+        prefs.edit().clear().commit()
+        RuntimeEnvironment.getApplication().getSharedPreferences(WatchModules.FILE, Context.MODE_PRIVATE).edit().clear().commit()
+        TimerKind.entries.forEach { TimerService.timers.reset(it) }
+    }
+    private class FakeLink(val sample: MediaPcState, var nodes: List<MediaPcPhone> = listOf(MediaPcPhone("phone-a", "Телефон"))) : MediaPcLink {
+        val requests = mutableListOf<Pair<String, String>>()
+        var commandCallback: ((MediaPcReply?) -> Unit)? = null
+        var requested: MediaPcRequest? = null
+        override fun phones(done: (List<MediaPcPhone>?) -> Unit) { done(nodes) }
+        override fun request(phone: String, request: MediaPcRequest, done: (MediaPcReply?) -> Unit) {
+            requests += phone to request.operation
+            when (request.operation) {
+                "list" -> done(MediaPcReply("ok", listOf(MediaPcDevice(sample.pcId, sample.pcName))))
+                "state" -> done(MediaPcReply("ok", state = sample))
+                "command" -> { requested = request; commandCallback = done }
+            }
+        }
+    }
+
+    @Test fun requestIsBoundToActualStateAndStrictCorrelatedReply() {
+        val r = MediaPcProtocol.request("state", a)
+        fun body(value: JSONObject = wireState()) = JSONObject().put("v", 1).put("requestId", r.id)
+            .put("status", "ok").put("state", value).toString().encodeToByteArray()
+        val response = requireNotNull(MediaPcProtocol.parse(r, body()))
+        val sample = requireNotNull(response.state)
+        val cmd = MediaPcProtocol.request("command", a, sample, "setPlaying")
+        val raw = JSONObject(cmd.bytes.decodeToString()).getJSONObject("command")
+        assertTrue(raw.getBoolean("playing"))
+        assertEquals(cmd.id, raw.getString("requestId"))
+        assertEquals(token, raw.getString("stateToken"))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("pcId", b))))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("playing", "false"))))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("stateToken", "short"))))
+        assertNull(MediaPcProtocol.parse(r, body(wireState().put("title", "x".repeat(129)))))
+        assertNull(MediaPcProtocol.parse(r, body().decodeToString().replace("\"v\":1", "\"v\":1,\"v\":1").encodeToByteArray()))
+        assertNull(MediaPcProtocol.parse(r, ByteArray(MediaPcProtocol.MAX_REPLY + 1)))
+        assertNull(MediaPcProtocol.parse(r, body().decodeToString().replace(r.id, b).encodeToByteArray()))
+        assertTrue(runCatching { MediaPcProtocol.request("command", b, sample, "next") }.isFailure)
+        val previous = MediaPcProtocol.request("command", a, sample, "previous")
+        assertFalse(JSONObject(previous.bytes.decodeToString()).getJSONObject("command").has("playing"))
+    }
+
+    private fun WearActivity.click(id: Int) = assertTrue(requireViewById<View>(id).performClick())
+    private fun WearActivity.enableMedia() {
+        assertFalse(requireViewById<View>(R.id.media_pc).isShown)
+        click(R.id.watch_settings)
+        click(R.id.modules)
+        val media = requireViewById<Switch>(R.id.module_media_pc)
+        assertFalse(media.isChecked)
+        assertTrue(media.performClick())
+        assertTrue(media.isChecked)
+        watchBack()
+        watchBack()
+        assertTrue(requireViewById<View>(R.id.media_pc).isShown)
+    }
+
+    @Test fun moduleEntryNoOptimisticMutationAndLateCallbackAfterLeavingIgnored() {
+        val activity = Robolectric.buildActivity(WearActivity::class.java).setup()
+        val fake = FakeLink(MediaPcState(a, "Ноутбук", instance, true, b, "9", token, false,
+            "Тестовая песня", "Исполнитель", "", true, true, true, "ready"))
+        with(activity.get()) {
+            mediaPc = MediaPcScreen(this, fake, now = { 1000 }, interactive = { true })
+            enableMedia()
+            click(R.id.media_pc)
+            assertEquals("Ноутбук", requireViewById<TextView>(R.id.media_pc_name).text.toString())
+            assertEquals("Тестовая песня", requireViewById<TextView>(R.id.media_pc_title).text.toString())
+            assertTrue(requireViewById<View>(R.id.media_pc_play).isEnabled)
+            click(R.id.media_pc_play)
+            assertFalse(requireViewById<View>(R.id.media_pc_play).isEnabled)
+            assertEquals(getString(R.string.media_pc_play), requireViewById<View>(R.id.media_pc_play).contentDescription)
+            fake.commandCallback?.invoke(MediaPcReply("ok", state = fake.sample.copy(playing = true), result = "accepted"))
+            assertEquals(getString(R.string.media_pc_pause), requireViewById<View>(R.id.media_pc_play).contentDescription)
+            click(R.id.media_pc_next)
+            val requests = fake.requests.size
+            watchBack()
+            fake.commandCallback?.invoke(MediaPcReply("ok", state = fake.sample, result = "accepted"))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(8))
+            assertEquals(requests, fake.requests.size)
+            assertFalse(mediaPc.active)
+            assertTrue(requireViewById<View>(R.id.media_pc).isShown)
+        }
+        activity.pause().stop().destroy()
+    }
+
+    @Test fun unknownOutcomeNeverResendsAndMissingSelectedPhoneNeverSwitches() {
+        val controller = Robolectric.buildActivity(WearActivity::class.java).setup()
+        val fake = FakeLink(MediaPcState(a, "Ноутбук", instance, true, b, "9", token, false,
+            "Тест", "", "", true, true, true, "ready"))
+        with(controller.get()) {
+            mediaPc = MediaPcScreen(this, fake, now = { 1000 }, interactive = { true })
+            enableMedia()
+            click(R.id.media_pc)
+            click(R.id.media_pc_next)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            assertEquals(1, fake.requests.count { it.second == "command" })
+            assertEquals(getString(R.string.media_pc_unknown), requireViewById<TextView>(R.id.media_pc_status).text)
+            assertFalse(requireViewById<View>(R.id.media_pc_next).isEnabled)
+            fake.commandCallback?.invoke(MediaPcReply("ok", state = fake.sample, result = "accepted"))
+            assertFalse(requireViewById<View>(R.id.media_pc_next).isEnabled)
+            fake.nodes = listOf(MediaPcPhone("phone-b", "Другой телефон"))
+            click(R.id.media_pc_retry)
+            assertEquals("phone-a", prefs.getString(MediaPcScreen.PHONE, null))
+            assertFalse(fake.requests.any { it.first == "phone-b" })
+        }
+        controller.pause().stop().destroy()
+    }
+}

@@ -78,6 +78,8 @@ for px, font in [(384, "1.0"), (404, "1.5")]:
     shell("am", "force-stop", app)
     shell("am", "start", "-W", "-n", f"{app}/dev.mishakov.pockethub.wear.WearActivity")
     def capture_modules(name, expected):
+        if not any(by_id(expected)(node) for node in tree()):
+            shell("input", "swipe", str(px//2), str(px*4//5), str(px//2), "280")
         find(by_id(expected))
         time.sleep(0.35)
         (folder / f"modules-{px}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))

@@ -42,6 +42,12 @@
             android:drawableStart="@drawable/module_wallet"
             android:text="@string/wallet" />
 
+        <Switch
+            android:id="@+id/module_media_pc"
+            style="@style/ModuleSwitch"
+            android:drawableStart="@drawable/module_media_pc"
+            android:text="@string/media_pc" />
+
         <TextView
             android:id="@+id/modules_hint"
             style="@style/CenteredLabel"

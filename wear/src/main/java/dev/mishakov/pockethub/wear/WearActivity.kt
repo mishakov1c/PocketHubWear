@@ -36,6 +36,7 @@ class WearActivity : Activity() {
     private var panel = Panel.HOME
     private val modules = WatchModules(this)
     internal val wallet = WalletScreens(this)
+    internal var mediaPc = MediaPcScreen(this)
     private val customEditor = CustomTimerEditor(this, ::show, ::startPlan)
     internal val about = AboutWatchScreen(this, unfinishedTimer = {
         val now = SystemClock.elapsedRealtime()
@@ -98,6 +99,10 @@ class WearActivity : Activity() {
     }
 
     private fun navigateBack() {
+        if (mediaPc.active) {
+            if (!mediaPc.back()) show(null)
+            return
+        }
         if (customEditor.back()) return
         if (about.active || panel == Panel.MODULES) {
             showSettings()
@@ -118,6 +123,7 @@ class WearActivity : Activity() {
         ambient.moveTo(Lifecycle.State.RESUMED)
         wallet.onResume()
         about.onResume()
+        mediaPc.resumeScreen()
         previous.clear()
         render()
     }
@@ -127,7 +133,8 @@ class WearActivity : Activity() {
         if (!hasFocus) {
             cancelReset()
             wallet.focusLost()
-        }
+            mediaPc.suspendScreen()
+        } else if (visible) mediaPc.resumeScreen()
     }
 
     private fun cancelReset() {
@@ -142,6 +149,7 @@ class WearActivity : Activity() {
         ambient.moveTo(Lifecycle.State.STARTED)
         wallet.onPause()
         about.onPause()
+        mediaPc.suspendScreen()
         super.onPause()
     }
 
@@ -157,6 +165,7 @@ class WearActivity : Activity() {
         ambient.follow(false)
         about.destroy()
         wallet.destroy()
+        mediaPc.close()
         super.onDestroy()
     }
 
@@ -168,6 +177,7 @@ class WearActivity : Activity() {
     }
 
     private fun showSettings() {
+        mediaPc.close()
         if (about.active) about.close()
         panel = Panel.SETTINGS
         setContentView(R.layout.watch_settings)
@@ -183,6 +193,7 @@ class WearActivity : Activity() {
     }
 
     private fun show(kind: TimerKind?) {
+        mediaPc.close()
         cancelReset()
         panel = Panel.HOME
         customEditor.close()
@@ -198,6 +209,10 @@ class WearActivity : Activity() {
                 requireViewById<Button>(R.id.second).setOnClickListener { show(TimerKind.POMODORO) }
                 modules.bindHome()
                 requireViewById<Button>(R.id.watch_settings).setOnClickListener { showSettings() }
+                requireViewById<Button>(R.id.media_pc).setOnClickListener {
+                    wallet.homeShown()
+                    mediaPc.open()
+                }
                 requireViewById<Button>(R.id.wallet).apply {
                     setOnClickListener { wallet.open() }
                     setOnLongClickListener {
@@ -349,7 +364,7 @@ class WearActivity : Activity() {
                     paintTimer(session, sample, now)
                 }
             }
-            if (mode == null && panel == Panel.HOME && !wallet.active && !about.active) {
+            if (mode == null && panel == Panel.HOME && !wallet.active && !about.active && !mediaPc.active) {
                 val id = if (kind == TimerKind.TABATA) R.id.first else R.id.second
                 val name = getString(kind.label())
                 val suffix = when {

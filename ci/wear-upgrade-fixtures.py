@@ -124,3 +124,43 @@ fixture = '''
         }
 '''
 p.write_text(s.replace(hook, hook + fixture))
+
+# Only candidate lab checkout contains the new module. No fixture is compiled into the release.
+media_line = "internal var mediaPc = MediaPcScreen(this)"
+if media_line in p.read_text():
+    p.write_text(p.read_text().replace(media_line, "internal var mediaPc = MediaPcScreen(this, PHWMediaLabFixture())"))
+    p.with_name("PHWMediaLabFixture.kt").write_text(r"""package dev.mishakov.pockethub.wear
+
+internal class PHWMediaLabFixture : MediaPcLink {
+    private val a = "11111111-1111-4111-8111-111111111111"
+    private val b = "22222222-2222-4222-8222-222222222222"
+    private var playing = false
+    private var track = 1
+    override fun phones(done: (List<MediaPcPhone>?) -> Unit) {
+        done(listOf(MediaPcPhone("fixture-phone", "Телефон (тест)")))
+    }
+    override fun request(phone: String, request: MediaPcRequest, done: (MediaPcReply?) -> Unit) {
+        check(phone == "fixture-phone")
+        when (request.operation) {
+            "list" -> done(MediaPcReply("ok", listOf(MediaPcDevice(a, "Ноутбук"), MediaPcDevice(b, "Рабочий ПК"))))
+            "state", "command" -> {
+                val pc = requireNotNull(request.pcId)
+                if (pc == b) { done(MediaPcReply("offline")); return }
+                if (request.operation == "command") {
+                    val cmd = org.json.JSONObject(request.bytes.decodeToString()).getJSONObject("command")
+                    when (cmd.getString("action")) {
+                        "setPlaying" -> playing = cmd.getBoolean("playing")
+                        "next" -> track++
+                        "previous" -> track--
+                        else -> error("invalid command")
+                    }
+                }
+                done(MediaPcReply("ok", state = MediaPcState(a, "Ноутбук", b, true, a, "1", "a".repeat(43),
+                    playing, "Тестовая композиция $track", "Исполнитель", "", true, true, true, "ready"),
+                    result = if (request.operation == "command") "accepted" else null))
+            }
+            else -> error("unexpected operation")
+        }
+    }
+}
+""")
