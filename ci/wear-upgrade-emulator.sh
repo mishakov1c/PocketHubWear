@@ -140,14 +140,14 @@ trace_check() {
 old_trace="$(trace_check seed)"
 # Signed same-ID replacement, no uninstall, no clearing app data, no new keystore.
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=20([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=22([^0-9]|$)'
 new_trace="$(trace_check verify)"
 test "$old_trace" = "$new_trace"
 echo "Stable 0.1.0 capture stopped, legacy and workout reports preserved byte-for-byte: $new_trace"
-verify verify 20
-verify clear 20
-verify verify-empty 20
-echo "PASS direct stable 0.1.0 (15) -> 1.1.0-beta.1 (20)"
+verify verify 22
+verify clear 22
+verify verify-empty 22
+echo "PASS direct stable 0.1.0 (15) -> 1.1.0-beta.2 (22)"
 # Independent beta path: only the disposable lab package is cleared between cases.
 # Never uninstall or clear across the signed in-place upgrade itself.
 a uninstall "$app"
@@ -157,13 +157,13 @@ verify verify 18
 verify modules-seed 18
 beta_trace="$(trace_check seed)"
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=20([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=22([^0-9]|$)'
 test "$beta_trace" = "$(trace_check verify)"
-verify verify 20
-verify modules-verify 20
-verify clear 20
-verify verify-empty 20
-echo "PASS accepted beta 0.2.0-beta.3 (18) -> 1.1.0-beta.1 (20): wallet, module configuration, trace preserved"
+verify verify 22
+verify modules-verify 22
+verify clear 22
+verify verify-empty 22
+echo "PASS accepted beta 0.2.0-beta.3 (18) -> 1.1.0-beta.2 (22): wallet, module configuration, trace preserved"
 # Independent exact stable 1.0.0 (19) upgrade. Uninstall only BETWEEN lab paths.
 a uninstall "$app"
 a install "$lab/stable-100.apk"
@@ -172,17 +172,18 @@ verify verify 19
 verify modules-seed 19
 stable_trace="$(trace_check seed)"
 a install -r "$lab/next.apk"
-a shell dumpsys package "$app" | grep -E 'versionCode=20([^0-9]|$)'
+a shell dumpsys package "$app" | grep -E 'versionCode=22([^0-9]|$)'
 test "$stable_trace" = "$(trace_check verify)"
-verify verify 20
-verify modules-verify 20
-verify clear 20
-verify verify-empty 20
-echo "PASS published stable 1.0.0 (19) -> 1.1.0-beta.1 (20): wallet, legacy preferences, trace preserved"
+verify verify 22
+verify modules-verify 22
+verify clear 22
+verify verify-empty 22
+echo "PASS published stable 1.0.0 (19) -> 1.1.0-beta.2 (22): wallet, legacy preferences, trace preserved"
 # Restore all module preferences for the existing round-display UI acceptance.
-verify modules-restore 20
+verify modules-restore 22
 zxing="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.4" -name 'core-3.5.4.jar' -type f -print -quit)"
 test -r "$zxing"
 python3 "$WORKFLOW_DIR/verify-wear-qr.py" "$serial" "$app" "$lab" "$zxing"
 python3 "$WORKFLOW_DIR/verify-wear-media.py" "$serial" "$app" "$lab"
+python3 "$WORKFLOW_DIR/verify-wear-update-channel.py" "$serial" "$app" "$lab" true
 echo 'API 36 Wear: encrypted fixture survived process death and signed in-place update; clear persisted.'

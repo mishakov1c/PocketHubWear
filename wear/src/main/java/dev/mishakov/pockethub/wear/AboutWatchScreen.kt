@@ -13,6 +13,7 @@ import android.os.Looper
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Switch
 import androidx.core.content.ContextCompat
 import java.io.File
 import java.util.UUID
@@ -33,6 +34,28 @@ internal class AboutWatchScreen(
         private set
     private var resumed = false
     private var candidate: WearUpdate? = null
+    // Local, explicit channel preference. Existing preview installations remain opted-in
+    // until the user chooses otherwise; a fresh stable installation starts opted-out.
+    private val updatePrefs = activity.getSharedPreferences("wear_update", Context.MODE_PRIVATE)
+
+    private fun receivesBeta(): Boolean {
+        val version = runCatching { installer.installedVersion }.getOrDefault("")
+        val default = WearVersion.parse(version.removeSuffix("-dev"))?.preview ?: false
+        return updatePrefs.getBoolean("include_beta", default)
+    }
+
+    private fun setReceivesBeta(enabled: Boolean) {
+        if (staged != null || status == R.string.update_downloading ||
+            status == R.string.update_confirm_system || receivesBeta() == enabled) return
+        updatePrefs.edit().putBoolean("include_beta", enabled).apply()
+        // A check made on the other channel can never enable its old download button.
+        stopWork()
+        candidate = null
+        manualOnly = false
+        requestedPermission = false
+        status = 0
+        render()
+    }
     private var status = 0
     private var requestedPermission = false
     private var manualOnly = false
@@ -116,13 +139,14 @@ internal class AboutWatchScreen(
             return
         }
         val locale = activity.resources.configuration.locales[0]
+        val includeBeta = receivesBeta()
         val request = Any().also { operation = it }
         candidate = null
         manualOnly = false
         status = R.string.update_checking
         render()
         job = worker.submit {
-            val answer = runCatching { source.check(installed, locale) }
+            val answer = runCatching { source.check(installed, locale, includeBeta) }
             main.post {
                 if (operation !== request || !active) return@post
                 job = null
@@ -286,6 +310,14 @@ internal class AboutWatchScreen(
         activity.requireViewById<TextView>(R.id.about_current).text = activity.getString(R.string.update_version, current)
         val release = candidate
         val busy = status in arrayOf(R.string.update_checking, R.string.update_downloading, R.string.update_confirm_system)
+        activity.requireViewById<Switch>(R.id.update_include_beta).apply {
+            isChecked = receivesBeta()
+            isEnabled = staged == null && status != R.string.update_downloading &&
+                status != R.string.update_confirm_system
+            setOnCheckedChangeListener { button, checked ->
+                if (button.isAttachedToWindow && button.isEnabled) setReceivesBeta(checked)
+            }
+        }
         activity.requireViewById<TextView>(R.id.update_version).apply {
             if (release == null) visibility = View.GONE
             else text = activity.getString(R.string.update_new, release.name)

@@ -10,6 +10,8 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Switch
+import java.util.concurrent.CountDownLatch
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -36,6 +38,9 @@ class AboutWatchTest {
     private val release = WearUpdate("0.1.0-beta.10", "• Пример для теста", 1, "a".repeat(64))
     private var current = true
     private var checks = 0
+    private var installedName = "0.1.0-beta.3"
+    private var checkedChannel: Boolean? = null
+    private var beforeCheckReturn: (() -> Unit)? = null
     private var downloads = 0
     private var stages = 0
     private var refused = false
@@ -46,8 +51,10 @@ class AboutWatchTest {
     private var fixture: File? = null
     private val location = Intent(Settings.ACTION_SETTINGS)
     private val official = object : WearUpdateSource {
-        override fun check(current: WearVersion, locale: Locale): WearUpdate? {
+        override fun check(current: WearVersion, locale: Locale, includeBeta: Boolean): WearUpdate? {
             checks++
+            checkedChannel = includeBeta
+            beforeCheckReturn?.invoke()
             assertEquals("ru", locale.language)
             return release.takeIf { !this@AboutWatchTest.current }
         }
@@ -63,7 +70,7 @@ class AboutWatchTest {
         }
     }
     private val installer = object : WearUpdateInstaller {
-        override val installedVersion = "0.1.0-beta.3"
+        override val installedVersion get() = installedName
         override fun access() = permission
         override fun permissionIntent() = location
         override fun stage(candidate: WearUpdate, apk: File): StagedWearUpdate {
@@ -111,7 +118,7 @@ class AboutWatchTest {
             if (v is ViewGroup) repeat(v.childCount) { visit(v.getChildAt(it)) }
         }
         visit(view(android.R.id.content))
-        assertEquals(listOf(R.id.update_check, R.id.update_apply), buttons)
+        assertEquals(listOf(R.id.update_include_beta, R.id.update_check, R.id.update_apply), buttons)
     }
 
     @Test fun actualHomeLinksToAboutAndBackWithCompactScrollableControls() {
@@ -135,7 +142,7 @@ class AboutWatchTest {
         assertUpdateButtonsOnly()
         assertTrue(check.isEnabled && check.visibility == View.VISIBLE)
         assertEquals("Проверить обновления", text(R.id.update_check))
-        assertEquals("1.1.0-beta.1", BuildConfig.VERSION_NAME.removeSuffix("-dev"))
+        assertEquals("1.1.0-beta.2", BuildConfig.VERSION_NAME.removeSuffix("-dev"))
         assertEquals(activity.getString(R.string.update_version, BuildConfig.VERSION_NAME), text(R.id.about_current))
         assertEquals(View.GONE, view(R.id.update_apply).visibility)
         activity.watchBack()
@@ -185,6 +192,64 @@ class AboutWatchTest {
         assertEquals("• Пример для теста", text(R.id.update_notes))
         assertEquals(0, downloads)
         assertNull(sent)
+    }
+
+    @Test fun explicitChannelChoicePersistsAndClearsPreviousOffer() {
+        installedName = "1.0.0"
+        page.open()
+        fun toggle() = activity.requireViewById<Switch>(R.id.update_include_beta)
+        assertFalse(toggle().isChecked)
+        assertEquals("Получать бета-версии", toggle().text.toString())
+        toggle().performClick()
+        assertTrue(toggle().isChecked)
+        current = false
+        click(R.id.update_check)
+        waitForWorker()
+        assertEquals(true, checkedChannel)
+        assertEquals(View.VISIBLE, view(R.id.update_apply).visibility)
+        toggle().performClick()
+        assertFalse(toggle().isChecked)
+        assertEquals(View.GONE, view(R.id.update_apply).visibility)
+        assertEquals(View.GONE, view(R.id.update_version).visibility)
+        assertEquals(View.VISIBLE, view(R.id.update_check).visibility)
+        page.close()
+        installedName = "1.1.0-beta.1"
+        page.open()
+        assertFalse(toggle().isChecked) // explicit off wins over the preview default
+        current = true
+        click(R.id.update_check)
+        waitForWorker()
+        assertEquals(false, checkedChannel)
+        toggle().performClick()
+        page.close()
+        installedName = "1.2.0"
+        page.open()
+        assertTrue(toggle().isChecked) // explicit on survives changing to a stable version
+    }
+
+    @Test fun channelChangeInvalidatesAnInFlightCheck() {
+        page.open()
+        val started = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        current = false
+        beforeCheckReturn = {
+            started.countDown()
+            try { gate.await(10, TimeUnit.SECONDS) }
+            catch (_: InterruptedException) { }
+            finally { finished.countDown() }
+        }
+        click(R.id.update_check)
+        assertTrue(started.await(10, TimeUnit.SECONDS))
+        activity.requireViewById<Switch>(R.id.update_include_beta).performClick()
+        gate.countDown()
+        assertTrue(finished.await(10, TimeUnit.SECONDS))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(page.job)
+        assertFalse(activity.requireViewById<Switch>(R.id.update_include_beta).isChecked)
+        assertEquals(View.GONE, view(R.id.update_apply).visibility)
+        assertEquals(View.GONE, view(R.id.update_version).visibility)
+        assertEquals(View.VISIBLE, view(R.id.update_check).visibility)
     }
 
     @Test fun permissionDenialFallsBackAndPermissionGrantRequiresAnotherTap() {

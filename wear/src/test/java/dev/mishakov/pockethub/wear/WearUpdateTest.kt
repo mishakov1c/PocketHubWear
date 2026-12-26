@@ -161,6 +161,40 @@ class WearUpdateTest {
         assertFalse(SystemWearInstaller.isNewOfficialWearArchive(apk(beta, 18L), apk(stable, 18L), stable))
     }
 
+    @Test fun explicitChannelSelectsHigherBetaOrStableWithoutDowngrades() {
+        val stable = version("1.0.1")
+        val priorBeta = version("1.1.0-beta.1")
+        val beta = "1.1.0-beta.2"
+        val catalog = feed(row("1.0.1"), row(beta), row("1.1.0-beta.1"))
+        assertNull(GitHubWearUpdates.candidate(catalog, stable, ru, false))
+        assertEquals(beta, GitHubWearUpdates.candidate(catalog, stable, ru, true)?.name)
+        assertEquals(beta, GitHubWearUpdates.candidate(catalog, priorBeta, ru, true)?.name)
+        assertNull(GitHubWearUpdates.candidate(catalog, priorBeta, ru, false))
+        val later = feed(row("1.1.0"), row(beta))
+        assertEquals("1.1.0", GitHubWearUpdates.candidate(later, priorBeta, ru, false)?.name)
+        assertEquals("1.1.0", GitHubWearUpdates.candidate(later, priorBeta, ru, true)?.name)
+        assertTrue(SystemWearInstaller.isNewOfficialWearArchive(apk("1.0.1", 21L), apk(beta, 22L), beta))
+        assertFalse(SystemWearInstaller.isNewOfficialWearArchive(apk("1.0.1", 21L), apk(beta, 21L), beta))
+    }
+
+    @Test fun explicitChannelControlsBothStaticRouteAndFallbackFilter() {
+        val requests = mutableListOf<String>()
+        val catalog = feed(row("1.0.1"), row("1.1.0-beta.2"))
+        val source = GitHubWearUpdates(nanoTime = { 0L }) { url ->
+            requests += url.toString()
+            if (url.host == "raw.githubusercontent.com") Response(url, code = 404)
+            else Response(url, catalog.encodeToByteArray())
+        }
+        assertEquals("1.1.0-beta.2", source.check(version("1.0.0"), ru, true)?.name)
+        assertEquals("1.0.1", source.check(version("1.0.0"), ru, false)?.name)
+        assertNull(source.check(version("1.1.0-beta.1"), ru, false))
+        assertTrue(requests[0].endsWith("/beta.json"))
+        assertTrue(requests[1].endsWith("?per_page=12"))
+        assertTrue(requests[2].endsWith("/stable.json"))
+        assertTrue(requests[3].endsWith("/latest"))
+        assertTrue(requests[4].endsWith("/stable.json"))
+    }
+
     @Test fun rejectsUnexpectedAssetNameUrlSizeAndDuplicateMetadata() {
         val bad = listOf(
             row("0.1.1-beta.1", asset = "PocketHub-0.1.1-beta.1.apk"),
