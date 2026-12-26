@@ -2,6 +2,23 @@
   "channel": "beta",
   "releases": [
     {
+      "tag_name": "v1.1.0-beta.1",
+      "draft": false,
+      "prerelease": true,
+      "body": "- Новый отключаемый модуль «Медиа ПК»: управление текущим системным медиасеансом Windows через сопряжённый телефон PocketHub.\r\n- Название трека, воспроизведение/пауза, предыдущий/следующий трек, доступность действий по фактическому состоянию ПК. Без фонового накопления и повторов команд.\r\n\r\nСовместимая тройка: AppShelf 2.44.0-beta.1, PocketHub 1.6.0-beta.1 и PocketHubWear 1.1.0-beta.1. Обновляйте поверх существующих приложений, не удаляя их. Все автоматические проверки и проверка сохранения данных пройдены; физическая связка ПК/телефон/часы требует ручной приёмки.\r\n\r\nSHA-256: fcd9a6889f052679483bf7812eb330fe69729db086e817127f0908f12ad3d949\r\n",
+      "assets": [
+        {
+          "name": "PocketHubWear-1.1.0-beta.1.apk",
+          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v1.1.0-beta.1/PocketHubWear-1.1.0-beta.1.apk",
+          "size": 8411698,
+          "digest": "sha256:fcd9a6889f052679483bf7812eb330fe69729db086e817127f0908f12ad3d949",
+          "content_type": "application/vnd.android.package-archive",
+          "state": "uploaded"
+        }
+      ],
+      "published_at": "2026-12-26T06:22:25Z"
+    },
+    {
       "assets": [
         {
           "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v1.0.0/PocketHubWear-1.0.0.apk",
