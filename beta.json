@@ -2,6 +2,23 @@
   "channel": "beta",
   "releases": [
     {
+      "assets": [
+        {
+          "name": "PocketHubWear-1.1.0-beta.2.apk",
+          "browser_download_url": "https://github.com/mishakov1c/PocketHubWear/releases/download/v1.1.0-beta.2/PocketHubWear-1.1.0-beta.2.apk",
+          "content_type": "application/vnd.android.package-archive",
+          "digest": "sha256:d09d157292d51c85928910ceb7f7ef398ed562842ca4661d169e8abc6e3d142b",
+          "size": 8415794,
+          "state": "uploaded"
+        }
+      ],
+      "body": "## Русский\r\n- Сохранён модуль «Медиа ПК» из 1.1.0-beta.1; совместим с AppShelf 2.44.0-beta.1 и PocketHub 1.6.0-beta.1.\r\n- Настройки → Обновления: переключатель «Получать бета-версии». Включите его и нажмите «Проверить обновления». Явный выбор сохраняется, более старые версии не предлагаются.\r\n- Обновляйте поверх приложения, без удаления.\r\n\r\n## English\r\n- Retains the PC media module from beta.1; compatible with AppShelf 2.44.0-beta.1 and PocketHub 1.6.0-beta.1.\r\n- Settings → Updates: opt in to beta versions, then check for updates. The choice persists; older versions are not offered.\r\n- Update in place without uninstalling.\r\n\r\nSHA-256: d09d157292d51c85928910ceb7f7ef398ed562842ca4661d169e8abc6e3d142b\r\n",
+      "draft": false,
+      "prerelease": true,
+      "published_at": "2026-12-26T07:54:12Z",
+      "tag_name": "v1.1.0-beta.2"
+    },
+    {
       "tag_name": "v1.1.0-beta.1",
       "draft": false,
       "prerelease": true,
