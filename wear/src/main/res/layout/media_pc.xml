@@ -29,7 +29,7 @@
                 <ImageButton android:id="@+id/media_pc_previous" style="@style/TimerButton"
                     android:src="@drawable/media_previous" android:contentDescription="@string/media_pc_previous"/>
                 <ImageButton android:id="@+id/media_pc_play" style="@style/TimerButton"
-                    android:backgroundTint="@color/pomodoro" android:src="@drawable/play"
+                    android:backgroundTint="@color/pomodoro" android:tint="@android:color/black" android:src="@drawable/play"
                     android:contentDescription="@string/media_pc_play"/>
                 <ImageButton android:id="@+id/media_pc_next" style="@style/TimerButton"
                     android:src="@drawable/media_next" android:contentDescription="@string/media_pc_next"/>

@@ -29,12 +29,13 @@ def bounds(node):
     assert len(result) == 4, node.attrib
     return result
 def locate(predicate, px):
-    node = find(predicate)
-    if node is None:
-        shell("input", "swipe", str(px//2), str(px*4//5), str(px//2), "280")
-        node = find(predicate)
-    assert node is not None, [n.attrib for n in tree()]
-    return node
+    for attempt in range(7):
+        node = next((node for node in tree() if predicate(node)), None)
+        if node is not None:
+            return node
+        y0, y1 = ((px*4//5, px//5) if attempt < 3 else (px//5, px*4//5))
+        shell("input", "swipe", str(px//2), str(y0), str(px//2), str(y1), "350")
+    assert False, [n.attrib for n in tree()]
 def tap(predicate, px):
     x0,y0,x1,y1 = bounds(locate(predicate, px))
     assert x0 < x1 and y0 < y1

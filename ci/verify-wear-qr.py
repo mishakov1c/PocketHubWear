@@ -24,10 +24,15 @@ def tree():
     return list(ET.fromstring(shell("cat", xml)).iter("node"))
 
 def find(predicate):
-    for _ in range(5):
+    for attempt in range(5):
         found = list(filter(predicate, tree()))
         if found:
             return found[0]
+        # A real round Wear scroll can require more than one gesture for four modules.
+        if any(by_id("module_media_pc")(n) for n in tree()):
+            width = int(re.search(r"Override size: (\d+)x", shell("wm", "size")).group(1))
+            y0, y1 = ((width*4//5, width//5) if attempt < 2 else (width//5, width*4//5))
+            shell("input", "swipe", str(width//2), str(y0), str(width//2), str(y1), "350")
     (folder / "modules-failure.png").write_bytes(adb("exec-out", "screencap", "-p"))
     visible = [n.get("resource-id") for n in tree() if n.get("resource-id")]
     raise AssertionError(f"Required visible control not found. Visible IDs: {visible}")

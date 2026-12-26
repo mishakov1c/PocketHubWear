@@ -22,6 +22,7 @@ internal class MediaPcScreen(
         const val FILE = "media_pc_selection"
         const val PHONE = "phone_node"
         const val PC = "pc_id"
+        private const val PC_NAME = "pc_name"
         private const val POLL_MS = 2_400L
         private const val RPC_TIMEOUT = 3_000L
     }
@@ -50,6 +51,10 @@ internal class MediaPcScreen(
     private var pc: String?
         get() = prefs.getString(PC, null)
         set(value) { prefs.edit().putString(PC, value).apply() }
+
+    private var pcName: String?
+        get() = prefs.getString(PC_NAME, null)
+        set(value) { prefs.edit().putString(PC_NAME, value).apply() }
 
     private fun usable() = active && foreground && interactive()
     private fun current(attempt: Long) = attempt == generation && usable()
@@ -182,7 +187,11 @@ internal class MediaPcScreen(
                 return@request
             }
             devices = reply.pcs
-            if (pc == null && devices.size == 1) pc = devices.single().id
+            if (pc == null && devices.size == 1) {
+                pc = devices.single().id
+                pcName = devices.single().name
+            }
+            devices.firstOrNull { it.id == pc }?.let { pcName = it.name }
             if (devices.none { it.id == pc }) {
                 choosing = devices.isNotEmpty()
                 message = if (devices.isEmpty()) R.string.media_pc_no_pc else R.string.media_pc_choose_pc
@@ -205,6 +214,7 @@ internal class MediaPcScreen(
         if (phone != item.id) {
             phone = item.id
             pc = null
+            pcName = null
         }
         invalidate()
         devices = emptyList()
@@ -215,6 +225,7 @@ internal class MediaPcScreen(
     private fun selectPc(item: MediaPcDevice) {
         if (!usable() || pending || devices.none { it.id == item.id }) return
         pc = item.id
+        pcName = item.name
         choosing = false
         invalidate()
         message = R.string.media_pc_connecting
@@ -287,6 +298,7 @@ internal class MediaPcScreen(
             return false
         }
         sample = incoming
+        if (pcName != incoming.pcName) pcName = incoming.pcName
         sampledAt = requestStartedAt
         message = when (incoming.status) {
             "ready" -> if (incoming.playing) R.string.media_pc_playing else R.string.media_pc_paused
@@ -335,7 +347,7 @@ internal class MediaPcScreen(
         }
         val state = sample
         val connected = state?.ready == true
-        val name = state?.pcName ?: devices.firstOrNull { it.id == pc }?.name
+        val name = state?.pcName ?: devices.firstOrNull { it.id == pc }?.name ?: pcName
         activity.requireViewById<TextView>(R.id.media_pc_name).text = name ?: activity.getString(R.string.media_pc)
         activity.requireViewById<TextView>(R.id.media_pc_status).setText(message)
         activity.requireViewById<TextView>(R.id.media_pc_title).apply {

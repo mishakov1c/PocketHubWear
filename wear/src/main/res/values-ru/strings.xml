@@ -118,7 +118,7 @@
     <string name="watch_back">Назад</string>
     <string name="module_minimum">Минимум один</string>
     <string name="module_active">Таймер активен</string>
-    <string name="module_count">Включено %1$d из 3</string>
+    <string name="module_count">Включено %1$d из 4</string>
     <string name="media_pc">Медиа ПК</string>
     <string name="media_pc_connecting">Подключение…</string>
     <string name="media_pc_offline">Нет связи с ПК</string>

@@ -120,7 +120,7 @@
     <string name="watch_back">Back</string>
     <string name="module_minimum">At least one</string>
     <string name="module_active">Timer in use</string>
-    <string name="module_count">Enabled %1$d of 3</string>
+    <string name="module_count">Enabled %1$d of 4</string>
     <string name="media_pc">PC media</string>
     <string name="media_pc_connecting">Connecting…</string>
     <string name="media_pc_offline">PC offline</string>
